@@ -1,0 +1,177 @@
+"""Search the manual (BM25) and check that the best match really covers the question.
+
+Two separate jobs, because one number is not enough:
+
+1. SEARCH.  `search` ranks the manual's sections for a question with BM25, a classic
+   word-matching score: a word counts for more when it is rare in the manual, and a
+   long section does not win just by containing more words.
+
+2. COVERAGE.  `check_coverage` asks a different question: "does the best section actually
+   cover what was asked?" BM25 cannot tell, because it only rewards the words that DO match.
+   "Does Orbitly sync with Apple iCloud Calendar?" matches KB-204 on "sync" and "calendar"
+   and scores well, while "Apple" and "iCloud" appear nowhere in the manual. So the check
+   looks at the words that did NOT match:
+
+     - a question word the manual has never seen, and that is not an everyday filler word,
+       is a topic the manual may not cover  ->  not covered
+     - a best score below MIN_SCORE means almost nothing matched  ->  not covered
+
+The safety choice behind it: with a human always reviewing, a needless "not covered" costs the
+agent a few minutes, while a wrong confident draft can reach a customer. So when in doubt,
+the check says "not covered". The price is that some answerable tickets are held back.
+
+Pure Python, no libraries. Thresholds are tuned on the 34 example cases, so they must be
+re-checked on tickets that were not used to set them.
+"""
+import math
+import re
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Tuple
+
+from app.kb import load_articles
+
+# ---- tuning knobs (tuned on the example cases: see the README before trusting them) ----
+K1 = 1.5            # how quickly repeating a word stops adding score
+B = 0.75            # how strongly long sections are penalised
+TITLE_BOOST = 2     # a word in a section title counts as if it appeared this many times
+MIN_SCORE = 5.0     # best BM25 score below this: almost nothing matched
+TOP_K = 3
+
+# Words that say nothing about the topic.
+STOPWORDS = set("""
+a about above after again against all also am an and any are as at be been before being below
+between both but by can could did do does don down during each few for from further had has have
+he her here him his how i if in into is it its just me more most my no not of off on once only or
+other our out over own s same she should so some such t than that the their them then there these
+they this to too under until up us very was we were what when where which while who why will with
+would you your
+""".split())
+
+# Everyday words that show up in tickets but name no feature or product topic.
+# Without this list, "never", "still" or "often" would count as topics the manual lacks.
+FILLER = set("""
+get got getting gets never still since please help want need know say way wrong right work working
+works try tried issue problem problems anymore really come comes came often ages yesterday today
+tomorrow week weeks day days time times morning another every always already ever say tell
+thanks thank hello hi hey sorry able like use used using see seems seem take takes took make makes
+made new old good bad better best first last next many much lot lots thing things something
+anything someone anyone nobody everyone team
+""".split())
+
+
+def _stem(word: str) -> str:
+    """Very light stemming so 'resyncing', 'resynced' and 'resync' match."""
+    for suffix in ("ing", "es", "ed", "s"):
+        if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+            word = word[: -len(suffix)]
+            break
+    if word.endswith("e") and len(word) > 3:
+        word = word[:-1]
+    return word
+
+
+FILLER_STEMS = {_stem(word) for word in FILLER}
+
+
+def terms(text: str, drop_filler: bool = False) -> List[Tuple[str, str]]:
+    """[(stem, word as written)] for the meaningful words in a text."""
+    # "we're", "I've", "can't": drop the tail after the apostrophe so "re", "ve" and "t" are not words
+    text = re.sub(r"'[a-z]+", "", text.lower().replace("’", "'"))
+    out = []
+    for word in re.findall(r"[a-z0-9]+", text):
+        stem = _stem(word)
+        if word in STOPWORDS or (drop_filler and stem in FILLER_STEMS):
+            continue
+        out.append((stem, word))
+    return out
+
+
+@dataclass(frozen=True)
+class Hit:
+    id: str
+    title: str
+    score: float
+    matched: List[str]      # question words found in this section, as written
+
+
+@dataclass(frozen=True)
+class Coverage:
+    covered: bool
+    reason: str             # "covered" | "no_match" | "unknown_terms"
+    summary: str
+    best_score: float
+    unknown: List[str]      # question words the manual has never seen
+    matched: List[str]      # question words found in the best section
+
+
+class Index:
+    """BM25 over the manual: one document per section (title counted extra)."""
+
+    def __init__(self, articles: Optional[List[Dict]] = None, min_score: float = MIN_SCORE):
+        self.min_score = min_score
+        articles = articles if articles is not None else load_articles()["articles"]
+        self.titles = {a["id"]: a["title"] for a in articles}
+        self.docs: Dict[str, List[str]] = {}
+        for a in articles:
+            title = [s for s, _ in terms(a["title"])]
+            body = [s for s, _ in terms(" ".join(a["paragraphs"]))]
+            self.docs[a["id"]] = title * TITLE_BOOST + body
+        self.n = len(self.docs)
+        self.avg_len = sum(len(d) for d in self.docs.values()) / max(self.n, 1)
+        self.df = Counter(stem for d in self.docs.values() for stem in set(d))
+
+    def _idf(self, stem: str) -> float:
+        df = self.df[stem]
+        return math.log(1 + (self.n - df + 0.5) / (df + 0.5))
+
+    def _score(self, query: List[str], doc_id: str) -> float:
+        counts = Counter(self.docs[doc_id])
+        length = len(self.docs[doc_id])
+        score = 0.0
+        for stem in set(query):
+            tf = counts.get(stem, 0)
+            if tf:
+                score += self._idf(stem) * tf * (K1 + 1) / (tf + K1 * (1 - B + B * length / self.avg_len))
+        return score
+
+    def search(self, question: str, k: int = TOP_K) -> List[Hit]:
+        query = terms(question)
+        stems = [s for s, _ in query]
+        ranked = sorted(self.docs, key=lambda d: (-self._score(stems, d), d))
+        hits = []
+        for doc_id in ranked[:k]:
+            present = set(self.docs[doc_id])
+            matched = sorted({w for s, w in query if s in present})
+            hits.append(Hit(doc_id, self.titles[doc_id], round(self._score(stems, doc_id), 2), matched))
+        return hits
+
+    def check_coverage(self, question: str, hits: Optional[List[Hit]] = None) -> Coverage:
+        hits = hits if hits is not None else self.search(question)
+        if not hits or hits[0].score < self.min_score:
+            best = hits[0].score if hits else 0.0
+            return Coverage(False, "no_match",
+                            "Almost none of the question's words appear in the manual.", best, [], [])
+        # Words the whole manual has never seen. Digits ("2,000", "9am") and everyday filler are ignored.
+        unknown = []
+        for stem, word in terms(question, drop_filler=True):
+            if stem not in self.df and not any(ch.isdigit() for ch in word) and word not in unknown:
+                unknown.append(word)
+        if unknown:
+            return Coverage(False, "unknown_terms",
+                            "The manual never mentions: " + ", ".join(unknown) + ".",
+                            hits[0].score, unknown, hits[0].matched)
+        return Coverage(True, "covered",
+                        f"{hits[0].id} matches the question and every topic word in it is known to the manual.",
+                        hits[0].score, [], hits[0].matched)
+
+
+_INDEX: Optional[Index] = None
+
+
+def default_index() -> Index:
+    """The index over the real manual, built once."""
+    global _INDEX
+    if _INDEX is None:
+        _INDEX = Index()
+    return _INDEX

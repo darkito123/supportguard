@@ -138,7 +138,7 @@
         <input id="find" type="search" placeholder="Find in manual: type words, like Ctrl+F" autocomplete="off">
         <span class="muted" id="findCount"></span>
       </div>
-      <div class="hint">This box only filters by words, like Ctrl+F. It is a reading aid. The search SupportGuard uses when it triages a ticket is a separate, smarter one (the next stage to be built).</div>
+      <div class="hint">This box only filters by words, like Ctrl+F. It is a reading aid. The search SupportGuard uses on a ticket is a separate, ranked one (BM25): you can see it work on tab 3.</div>
     </div>
     <div class="manual-layout">
       <div class="card toc" id="toc"></div>
@@ -457,6 +457,17 @@ function render(result) {
     const main = el("div");
     main.appendChild(el("div", "name", s.name));
     main.appendChild(el("div", "summary", s.summary));
+    if (s.links) {
+      const row = el("div");
+      row.style.marginTop = "4px";
+      s.links.forEach((l) => {
+        const a = kbChip(l.id, l.title);
+        a.textContent = l.id + " · " + l.score;
+        row.appendChild(a);
+      });
+      row.appendChild(el("span", "hint", "best matches, with score"));
+      main.appendChild(row);
+    }
     li.appendChild(main);
     const keys = Object.keys(s.details || {});
     if (keys.length && s.status !== "not_built") {

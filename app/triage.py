@@ -13,12 +13,12 @@ from typing import Any, Dict, List, Optional
 
 from app.classifier import classify
 from app.diagnostics import run_diagnostics
+from app.retrieval import default_index
+
+RULES_STAGE = ("rules", "Escalation rules",
+               "Security, billing disputes, data loss, legal requests, repeat contact, outage.")
 
 NOT_BUILT_STAGES = [
-    ("rules", "Escalation rules",
-     "Security, billing disputes, data loss, legal requests, repeat contact, outage."),
-    ("retrieve", "Search the manual",
-     "Find the matching section and check that it really covers the question."),
     ("draft", "Draft the answer", "Write a reply that cites the manual."),
     ("validate", "Verify the citations", "Check that every citation is real and fits the sentence."),
     ("handoff", "Hand to the agent",
@@ -26,8 +26,12 @@ NOT_BUILT_STAGES = [
 ]
 
 
-def _step(step_id: str, name: str, status: str, summary: str, details: Optional[Dict[str, Any]] = None):
-    return {"id": step_id, "name": name, "status": status, "summary": summary, "details": details or {}}
+def _step(step_id: str, name: str, status: str, summary: str, details: Optional[Dict[str, Any]] = None,
+          links: Optional[List[Dict[str, Any]]] = None):
+    step = {"id": step_id, "name": name, "status": status, "summary": summary, "details": details or {}}
+    if links:
+        step["links"] = links  # manual sections the page shows as clickable chips
+    return step
 
 
 def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[datetime] = None) -> Dict[str, Any]:
@@ -66,6 +70,26 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
         "plan on account": diag.plan,
         "account state": diag.account_state,
     }))
+
+    # Stage: escalation rules (not built yet; shown in its place in the pipeline)
+    steps.append(_step(RULES_STAGE[0], RULES_STAGE[1], "not_built", "Not built yet. " + RULES_STAGE[2]))
+
+    # Stage: search the manual, then check the best section really covers the question
+    index = default_index()
+    question = f"{row['subject']} {row['body']}"
+    hits = index.search(question)
+    coverage = index.check_coverage(question, hits)
+    best = hits[0] if hits else None
+    if coverage.covered:
+        summary = f"Covered: {best.id} {best.title}"
+    else:
+        summary = "Not covered by the manual. " + coverage.summary
+    steps.append(_step("retrieve", "Search the manual", "done", summary, {
+        "covered by the manual": "yes" if coverage.covered else "no (" + coverage.reason + ")",
+        "best score": coverage.best_score,
+        "words matched in best section": coverage.matched,
+        "words the manual never mentions": coverage.unknown,
+    }, links=[{"id": h.id, "title": h.title, "score": h.score} for h in hits]))
 
     # Stages not built yet
     for step_id, name, what in NOT_BUILT_STAGES:
