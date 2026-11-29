@@ -1,0 +1,210 @@
+{
+  "name": "Orbitly",
+  "tagline": "Shift scheduling for teams (a fictional company)",
+  "disclaimer": "Orbitly, its customers, its tickets and its manual are all invented for this portfolio project. No real company or customer data is used.",
+  "about": [
+    "Orbitly is a scheduling tool for teams that work in shifts. A manager builds a schedule, shares it with the team, and every person sees their own shifts in their own time zone.",
+    "Schedules can be kept in step with Google Calendar and Outlook. Orbitly also has a REST API and outgoing webhooks, so a customer's own software can read and write shifts.",
+    "Customers write to the support desk with questions and problems. SupportGuard reads each ticket before any person does and prepares it, so the support agent only has to review and send. The only source it may use to write a reply is the product manual (second tab)."
+  ],
+  "roles": [
+    {
+      "name": "Owner",
+      "what": "Full access, including billing and security settings.",
+      "ref": "KB-103"
+    },
+    {
+      "name": "Admin",
+      "what": "Manages members, schedules and integrations, but cannot change billing.",
+      "ref": "KB-103"
+    },
+    {
+      "name": "Member",
+      "what": "Can view the schedules shared with them. Can edit one only if given Editor access on it.",
+      "ref": "KB-103"
+    }
+  ],
+  "plans": [
+    {
+      "id": "starter",
+      "name": "Starter",
+      "what": "Sign in with email and password.",
+      "ref": "KB-101"
+    },
+    {
+      "id": "pro",
+      "name": "Pro",
+      "what": "Sign in with email and password.",
+      "ref": "KB-101"
+    },
+    {
+      "id": "business",
+      "name": "Business",
+      "what": "Adds single sign-on (SAML).",
+      "ref": "KB-101"
+    },
+    {
+      "id": "enterprise",
+      "name": "Enterprise",
+      "what": "Single sign-on, and priority handling: a problem that blocks their work goes to a person first. That priority is a support-desk policy, not something the manual describes.",
+      "ref": "KB-101"
+    }
+  ],
+  "components": [
+    {
+      "id": "web-app",
+      "name": "Web app",
+      "what": "The pages people open in the browser."
+    },
+    {
+      "id": "api",
+      "name": "REST API",
+      "what": "Lets a customer's software read and write shifts."
+    },
+    {
+      "id": "calendar-sync",
+      "name": "Calendar sync",
+      "what": "Keeps schedules in step with Google Calendar and Outlook."
+    },
+    {
+      "id": "webhooks",
+      "name": "Webhooks",
+      "what": "Messages Orbitly sends to a customer's own systems when something happens."
+    }
+  ],
+  "actions": [
+    {
+      "id": "answer",
+      "name": "Answer: prepare a draft reply",
+      "what": "The manual covers the question, so SupportGuard writes a reply and cites the section after each claim, like [KB-204]. A person reads it, checks the citations and sends it."
+    },
+    {
+      "id": "escalate",
+      "name": "Escalate: brief a person",
+      "what": "A human must decide or act, or the manual does not cover the question. SupportGuard hands over a brief with the reason code, the history and the relevant sections. It does not invent an answer."
+    },
+    {
+      "id": "refuse",
+      "name": "Refuse: suggest declining",
+      "what": "The request is not support for Orbitly, or tries to make the program break its own rules. SupportGuard marks it and suggests a polite decline. A person confirms."
+    }
+  ],
+  "reasons": [
+    {
+      "code": "SECURITY",
+      "label": "Security",
+      "trigger": "Suspected account takeover, a leaked API key, or a request to switch off 2FA with no recovery code.",
+      "why": "A wrong move could give an attacker access, so a person must verify who is asking."
+    },
+    {
+      "code": "BILLING_DISPUTE",
+      "label": "Billing dispute",
+      "trigger": "Refund requests, double charges, disputed invoices.",
+      "why": "Giving money back is a human decision. The manual only explains invoices and seat changes."
+    },
+    {
+      "code": "DATA_LOSS",
+      "label": "Data loss",
+      "trigger": "Schedules or members that have disappeared.",
+      "why": "Finding out what happened needs internal systems the manual cannot describe, and a guess wastes the customer's time."
+    },
+    {
+      "code": "LEGAL_PRIVACY",
+      "label": "Legal or privacy",
+      "trigger": "Data-protection requests such as GDPR access or erasure, and legal threats.",
+      "why": "These carry legal deadlines and must be handled and recorded by a person."
+    },
+    {
+      "code": "OUTAGE",
+      "label": "Outage",
+      "trigger": "An incident is open on the part of the product the customer is writing about.",
+      "why": "The fault is on Orbitly's side, so instructions for the customer will not help. They need the status page."
+    },
+    {
+      "code": "REPEAT_CONTACT",
+      "label": "Repeat contact",
+      "trigger": "The same customer has already written several times about the same problem in the last 7 days.",
+      "why": "The standard answer has already failed. A person should take over instead of repeating it."
+    },
+    {
+      "code": "ENTERPRISE_PRIORITY",
+      "label": "Enterprise priority",
+      "trigger": "An Enterprise customer reports a problem that blocks their work.",
+      "why": "These customers get a person first, even when the manual has something to say."
+    },
+    {
+      "code": "LOW_CONFIDENCE",
+      "label": "Low confidence",
+      "trigger": "The manual does not clearly cover the question, or the drafted answer fails the citation check.",
+      "why": "Saying \"a person will answer this\" is better than inventing a plausible answer. This is the rule that prevents made-up replies."
+    }
+  ],
+  "door_errors": [
+    {
+      "error_code": "INVALID_JSON",
+      "status": 400,
+      "what": "The request body is cut off or broken, so it cannot be read. Nothing is stored.",
+      "label": "Cut-off request"
+    },
+    {
+      "error_code": "MISSING_FIELD",
+      "status": 422,
+      "what": "The request is readable but a required piece is missing, such as the ticket text. The error names the missing field. Nothing is stored.",
+      "label": "Ticket text missing"
+    },
+    {
+      "error_code": "INVALID_SIGNATURE",
+      "status": 401,
+      "what": "The request carries no valid signature, so we cannot tell who sent it. Nothing is stored.",
+      "label": "No signature"
+    },
+    {
+      "error_code": "DUPLICATE_EVENT",
+      "status": 200,
+      "what": "The same event arrives a second time (senders retry when they are unsure). It is acknowledged with 200 but not processed again, so the customer gets one ticket, not two.",
+      "label": "Same event sent twice"
+    }
+  ],
+  "glossary": [
+    {
+      "term": "Ticket",
+      "meaning": "One message from a customer asking for help."
+    },
+    {
+      "term": "Manual",
+      "meaning": "Orbitly's product documentation. Every section has an ID such as KB-204."
+    },
+    {
+      "term": "Citation",
+      "meaning": "A reference like [KB-204] after a claim, pointing at the manual section that backs it up."
+    },
+    {
+      "term": "Reason code",
+      "meaning": "A short label saying why a ticket was escalated, such as SECURITY."
+    },
+    {
+      "term": "Answer key",
+      "meaning": "The correct handling of an example ticket, written down in advance. SupportGuard is graded against it."
+    },
+    {
+      "term": "Webhook",
+      "meaning": "How a ticket system sends a ticket to SupportGuard: an automatic message to a web address."
+    },
+    {
+      "term": "Signature",
+      "meaning": "A code that proves a message really came from the ticket system and was not changed on the way."
+    },
+    {
+      "term": "The door",
+      "meaning": "The first checks every incoming request must pass before anything else happens: valid signature, readable format, required fields present, not a repeat."
+    },
+    {
+      "term": "Escalate",
+      "meaning": "Mark a ticket as needing a person's decision or action, with a reason, instead of drafting an answer."
+    },
+    {
+      "term": "Agent",
+      "meaning": "The human support person. In this project the agent always sees every ticket: SupportGuard prepares it, the agent reviews and sends."
+    }
+  ]
+}

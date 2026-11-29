@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SupportGuard</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --card: #ffffff; --text: #1f1f1d; --muted: #6b6a64; --line: #e3e1d9;
+    --accent: #2f5fd0; --accent-bg: #e8eefb; --good: #1d7a4f; --good-bg: #e4f3ea;
+    --warn: #9a5b00; --warn-bg: #fbefd9; --bad: #a32d2d; --bad-bg: #fbe6e6; --neutral-bg: #eeede8;
+    --mark: #fff0a8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161614; --card: #21211e; --text: #ecebe5; --muted: #9b9a92; --line: #35342f;
+      --accent: #7c9cf0; --accent-bg: #222c47; --good: #6fd0a0; --good-bg: #173326;
+      --warn: #f0b860; --warn-bg: #3a2c10; --bad: #f09090; --bad-bg: #3a1a1a; --neutral-bg: #2b2a26;
+      --mark: #6b5a10;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  a { color: var(--accent); }
+  header { max-width: 1100px; margin: 0 auto; padding: 22px 20px 6px; }
+  .brand { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  .sub { color: var(--muted); }
+  nav { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  nav a { text-decoration: none; color: var(--text); background: var(--card); border: 1px solid var(--line);
+          border-radius: 999px; padding: 6px 14px; font-weight: 500; }
+  nav a.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  main { max-width: 1100px; margin: 0 auto; padding: 14px 20px 48px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  h2 { margin: 0 0 10px; font-size: 17px; font-weight: 600; }
+  h3 { margin: 16px 0 6px; font-size: 14px; font-weight: 600; }
+  p { margin: 0 0 10px; }
+  .muted { color: var(--muted); }
+  .note { font-size: 13px; color: var(--muted); background: var(--neutral-bg); border-radius: 8px; padding: 8px 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .triage-layout { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 16px; align-items: start; }
+  .manual-layout { display: grid; grid-template-columns: minmax(240px, 300px) 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 820px) { .grid2, .grid3, .triage-layout, .manual-layout { grid-template-columns: 1fr; } }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  input, select, textarea { width: 100%; font: inherit; color: var(--text); background: var(--card);
+         border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  textarea { resize: vertical; }
+  .row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  button.primary { margin-top: 16px; width: 100%; font: inherit; font-weight: 600; color: #fff;
+           background: var(--accent); border: 0; border-radius: 8px; padding: 10px 14px; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .err { color: var(--bad); }
+  .tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 6px;
+         background: var(--neutral-bg); color: var(--text); margin-right: 6px; }
+  .chip { display: inline-block; font: 600 12px ui-monospace, Consolas, monospace; padding: 2px 8px;
+          border-radius: 6px; background: var(--accent-bg); color: var(--accent); text-decoration: none; margin: 0 6px 4px 0; white-space: nowrap; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; border-top: 0; }
+  code, .mono { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; font-weight: 600; }
+  .status { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; }
+  .status.operational { background: var(--good-bg); color: var(--good); }
+  .status.incident { background: var(--warn-bg); color: var(--warn); }
+  .step-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .step-card b { display: block; margin-bottom: 4px; }
+  .hero h2 { font-size: 20px; }
+
+  /* manual */
+  .toc button { display: block; width: 100%; text-align: left; font: inherit; color: var(--text);
+                background: none; border: 0; border-radius: 8px; padding: 7px 10px; cursor: pointer; }
+  .toc button:hover { background: var(--neutral-bg); }
+  .toc button.selected { background: var(--accent-bg); color: var(--accent); }
+  .toc .group { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 12px 10px 2px; }
+  .toc .kid { font: 600 12px ui-monospace, Consolas, monospace; margin-right: 6px; }
+  .reader h2 { font-size: 20px; }
+  .reader p { font-size: 16px; line-height: 1.65; }
+  mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1px; }
+  .findbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .findbar input { flex: 1; min-width: 200px; }
+
+  /* triage */
+  .decision { border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; font-weight: 600;
+              background: var(--neutral-bg); color: var(--text); }
+  .decision.answer { background: var(--good-bg); color: var(--good); }
+  .decision.escalate { background: var(--warn-bg); color: var(--warn); }
+  .decision.refuse { background: var(--neutral-bg); color: var(--muted); }
+  .decision.reject_payload { background: var(--bad-bg); color: var(--bad); }
+  .keybox .headline { font-weight: 600; margin: 6px 0; }
+  .keybox .why { margin: 6px 0; }
+  .check { margin-bottom: 14px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .check.pass { border-color: var(--good); } .check.fail { border-color: var(--bad); }
+  .ok { color: var(--good); font-weight: 700; } .no { color: var(--bad); font-weight: 700; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li.step { display: grid; grid-template-columns: 28px 1fr; gap: 4px 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+  li.step:first-child { border-top: 0; }
+  .dot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+         font-size: 13px; font-weight: 700; background: var(--neutral-bg); color: var(--muted); }
+  .done .dot { background: var(--good-bg); color: var(--good); }
+  .failed .dot { background: var(--bad-bg); color: var(--bad); }
+  .name { font-weight: 600; }
+  .not_built .name, .not_built .summary { color: var(--muted); }
+  dl { grid-column: 2; margin: 6px 0 0; display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px;
+       font-size: 13px; color: var(--muted); }
+  dt { color: var(--muted); } dd { margin: 0; color: var(--text); word-break: break-word; }
+  pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 13px/1.5 ui-monospace, Consolas, monospace;
+        background: var(--neutral-bg); border-radius: 8px; padding: 10px 12px; }
+  .pill { font-size: 13px; padding: 3px 10px; border-radius: 999px; background: var(--neutral-bg); color: var(--muted); float: right; }
+  .pill:empty { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>SupportGuard</h1>
+    <span class="sub">Prepares every support ticket for a human agent: a cited draft when the manual covers it, a reasoned brief when it does not.</span>
+  </div>
+  <nav>
+    <a href="#/company" id="nav-company">1 · The company</a>
+    <a href="#/manual" id="nav-manual">2 · The manual</a>
+    <a href="#/triage" id="nav-triage">3 · Triage a ticket</a>
+  </nav>
+</header>
+<main>
+  <div class="hint err" id="globalError"></div>
+
+  <!-- 1. the company -->
+  <div id="view-company" hidden></div>
+
+  <!-- 2. the manual -->
+  <div id="view-manual" hidden>
+    <div class="card">
+      <div class="findbar">
+        <input id="find" type="search" placeholder="Find in manual: type words, like Ctrl+F" autocomplete="off">
+        <span class="muted" id="findCount"></span>
+      </div>
+      <div class="hint">This box only filters by words, like Ctrl+F. It is a reading aid. The search SupportGuard uses when it triages a ticket is a separate, smarter one (the next stage to be built).</div>
+    </div>
+    <div class="manual-layout">
+      <div class="card toc" id="toc"></div>
+      <div class="card reader" id="reader"></div>
+    </div>
+  </div>
+
+  <!-- 3. triage -->
+  <div id="view-triage" hidden>
+    <div class="triage-layout">
+      <div>
+        <section class="card">
+          <h2>Incoming ticket</h2>
+          <label for="example">Example ticket</label>
+          <select id="example"><option value="">Write your own...</option></select>
+          <div id="ticketFields">
+            <label for="subject">Subject</label>
+            <input id="subject" autocomplete="off">
+            <label for="body">Message</label>
+            <textarea id="body" rows="6"></textarea>
+            <div class="row">
+              <div><label for="tier">Plan</label>
+                <select id="tier"><option>starter</option><option selected>pro</option><option>business</option><option>enterprise</option></select></div>
+              <div><label for="channel">Channel</label>
+                <select id="channel"><option>email</option><option>chat</option><option>phone</option></select></div>
+              <div><label for="customer">Customer ID</label>
+                <input id="customer" list="customerList" placeholder="optional" autocomplete="off">
+                <datalist id="customerList"></datalist></div>
+            </div>
+          </div>
+          <div id="rawFields" hidden>
+            <label>The raw request that will be sent</label>
+            <pre id="rawPayload"></pre>
+            <div class="hint" id="rawNote"></div>
+          </div>
+          <button class="primary" id="run">Run triage</button>
+          <div class="hint err" id="error"></div>
+        </section>
+        <div class="note">The 30 example tickets and 4 broken requests come with an answer key written in advance (file <code>evals/cases.jsonl</code>). The reasons behind each decision are on tab 1.</div>
+      </div>
+      <div>
+        <section class="card keybox" id="keybox"></section>
+        <section class="card">
+          <h2>What SupportGuard did <span class="pill" id="progress"></span></h2>
+          <div class="decision" id="decision">Pick an example or write a ticket, then press Run triage.</div>
+          <div id="checkBox"></div>
+          <ol id="steps"></ol>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const GROUP_ORDER = ["answer_cited", "must_escalate", "hallucination_trap", "out_of_scope", "payload_fault"];
+const GROUP_TITLE = { answer_cited: "Should be answered", must_escalate: "Must go to a person",
+  hallucination_trap: "Trap: not in the manual", out_of_scope: "Not about Orbitly", payload_fault: "Broken requests (the door)" };
+const ICON = { done: "✓", failed: "✕", not_built: "○" };
+let cases = [], overview = null;
+const manual = { query: "", selected: null };
+
+/* ---------- small helpers (text only: nothing from the server is ever parsed as markup) ---------- */
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined && text !== null) node.textContent = text;
+  return node;
+}
+function add(parent, ...children) { children.forEach((c) => c && parent.appendChild(c)); return parent; }
+function show(value) {
+  if (value === null || value === undefined || value === "") return "none";
+  if (Array.isArray(value)) return value.length ? value.join(", ") : "none";
+  return String(value);
+}
+function fmtTime(iso) { return iso ? iso.slice(0, 16).replace("T", " ") + " UTC" : ""; }
+function kbChip(id, title) {
+  const a = el("a", "chip", id);
+  a.href = "#/manual/" + id;
+  if (title) a.title = title;
+  return a;
+}
+function table(headers, rows) {
+  const t = el("table"), head = el("tr");
+  headers.forEach((h) => head.appendChild(el("th", "", h)));
+  t.appendChild(head);
+  rows.forEach((cells) => {
+    const tr = el("tr");
+    cells.forEach((c) => {
+      const td = el("td");
+      td.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
+      tr.appendChild(td);
+    });
+    t.appendChild(tr);
+  });
+  return t;
+}
+function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+function highlight(parent, text, words) {
+  if (!words.length) { parent.appendChild(document.createTextNode(text)); return; }
+  const re = new RegExp("(" + words.map(escapeRe).join("|") + ")", "gi");
+  text.split(re).forEach((part, i) => {
+    if (!part) return;
+    parent.appendChild(i % 2 === 1 ? el("mark", "", part) : document.createTextNode(part));
+  });
+}
+
+/* ---------- tab 1: the company ---------- */
+function renderCompany() {
+  const root = $("view-company");
+  root.textContent = "";
+  const c = overview.company;
+
+  const hero = el("section", "card hero");
+  add(hero, el("h2", "", c.name + ": " + c.tagline));
+  c.about.forEach((p) => hero.appendChild(el("p", "", p)));
+  hero.appendChild(el("div", "note", c.disclaimer));
+  root.appendChild(hero);
+
+  const row1 = el("div", "grid2");
+  const people = el("section", "card");
+  people.appendChild(el("h2", "", "Who uses it"));
+  people.appendChild(el("p", "muted", "Inside each customer account, a person has one of three roles."));
+  people.appendChild(table(["Role", "What they can do", "Manual"],
+    c.roles.map((r) => [r.name, r.what, kbChip(r.ref)])));
+  const plans = el("section", "card");
+  plans.appendChild(el("h2", "", "The four plans"));
+  plans.appendChild(table(["Plan", "What the manual says", "Manual"],
+    c.plans.map((p) => [p.name, p.what, kbChip(p.ref)])));
+  add(row1, people, plans);
+  root.appendChild(row1);
+
+  const parts = el("section", "card");
+  parts.appendChild(el("h2", "", "The parts of the product, right now"));
+  parts.appendChild(el("p", "muted", "The status comes from the demo database. An open incident matters later: a ticket about a part with an open incident is escalated as an outage."));
+  parts.appendChild(table(["Part", "What it is", "Status"], c.components.map((p) => {
+    const st = el("span", "status " + p.status, p.status === "incident" ? "incident open since " + fmtTime(p.since) : "operational");
+    return [p.name, p.what, st];
+  })));
+  root.appendChild(parts);
+
+  const desk = el("section", "card");
+  desk.appendChild(el("h2", "", "The support desk, and what SupportGuard does with a ticket"));
+  desk.appendChild(el("p", "", "Customers write to the support desk. SupportGuard prepares each ticket in one of three ways, and a person always reviews and sends:"));
+  const actions = el("div", "grid3");
+  c.actions.forEach((a) => actions.appendChild(add(el("div", "step-card"), el("b", "", a.name), el("span", "", a.what))));
+  desk.appendChild(actions);
+  desk.appendChild(el("h3", "", "Why a ticket is handed to a person (the reason codes)"));
+  desk.appendChild(table(["Code", "When", "Why a person must act"],
+    c.reasons.map((r) => [el("span", "mono", r.code), r.trigger, r.why])));
+  root.appendChild(desk);
+
+  const door = el("section", "card");
+  door.appendChild(el("h2", "", "Before any of that: the door"));
+  door.appendChild(el("p", "", "Tickets arrive from the ticket system as automatic messages. Each one must pass four checks before SupportGuard looks at it. You can try each failure on tab 3 (group: Broken requests)."));
+  door.appendChild(table(["Answer", "Meaning"], c.door_errors.map((d) => [
+    el("span", "mono", "HTTP " + d.status + " " + d.error_code), d.what])));
+  root.appendChild(door);
+
+  const cust = el("section", "card");
+  cust.appendChild(el("h2", "", "The customers (invented)"));
+  if (overview.customers.length === 0) {
+    cust.appendChild(el("p", "muted", "The demo database is empty. Run: python scripts/seed_db.py"));
+  } else {
+    cust.appendChild(el("p", "muted", overview.customers.length + " fictional customers. You can type any customer ID into the ticket form on tab 3, so the history lookup has someone to look at."));
+    const d = el("details");
+    d.appendChild(el("summary", "", "Show the customer list"));
+    d.appendChild(table(["ID", "Company", "Plan", "Account", "Tickets on file"],
+      overview.customers.map((x) => [el("span", "mono", x.customer_id), x.name, x.plan, x.state, x.tickets])));
+    cust.appendChild(d);
+  }
+  if (overview.incidents.length) {
+    cust.appendChild(el("h3", "", "Recent incidents"));
+    cust.appendChild(table(["Part", "Status", "Opened", "Resolved"],
+      overview.incidents.map((i) => [i.component, i.status, fmtTime(i.opened_at), fmtTime(i.resolved_at) || "-"])));
+  }
+  root.appendChild(cust);
+
+  const words = el("section", "card");
+  words.appendChild(el("h2", "", "Words you will see"));
+  words.appendChild(table(["Word", "Meaning"], c.glossary.map((g) => [el("b", "", g.term), g.meaning])));
+  const next = el("p", "");
+  next.style.marginTop = "12px";
+  const link = el("a", "", "Next: read the manual →");
+  link.href = "#/manual";
+  next.appendChild(link);
+  words.appendChild(next);
+  root.appendChild(words);
+}
+
+/* ---------- tab 2: the manual ---------- */
+function manualWords() { return manual.query.toLowerCase().split(/\s+/).filter(Boolean); }
+function articleMatches(a, words) {
+  const hay = (a.id + " " + a.title + " " + a.paragraphs.join(" ")).toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+function renderManual() {
+  const m = overview.manual, words = manualWords();
+  const hits = m.articles.filter((a) => articleMatches(a, words));
+  $("findCount").textContent = words.length ? hits.length + " of " + m.articles.length + " sections" : m.articles.length + " sections";
+
+  const toc = $("toc");
+  toc.textContent = "";
+  if (!hits.length) toc.appendChild(el("p", "muted", "No section contains all of these words."));
+  let group = null;
+  hits.forEach((a) => {
+    if (a.group !== group) { group = a.group; toc.appendChild(el("div", "group", group)); }
+    const b = el("button", a.id === manual.selected ? "selected" : "");
+    b.appendChild(el("span", "kid", a.id));
+    highlight(b, a.title, words);
+    b.addEventListener("click", () => { manual.selected = a.id; history.replaceState(null, "", "#/manual/" + a.id); renderManual(); });
+    toc.appendChild(b);
+  });
+
+  const reader = $("reader");
+  reader.textContent = "";
+  const a = m.articles.find((x) => x.id === manual.selected);
+  if (!a) {
+    reader.appendChild(el("h2", "", "Orbitly product manual"));
+    m.intro.forEach((p) => reader.appendChild(el("p", "", p)));
+    reader.appendChild(el("p", "muted", "Pick a section on the left to read it. These " + m.articles.length +
+      " sections are the only thing SupportGuard may use to answer a customer. When it answers, it names the section it used, like [KB-204]."));
+    return;
+  }
+  reader.appendChild(add(el("div"), el("span", "chip", a.id), el("span", "tag", a.group)));
+  const h = el("h2");
+  highlight(h, a.title, words);
+  reader.appendChild(h);
+  a.paragraphs.forEach((p) => { const node = el("p"); highlight(node, p, words); reader.appendChild(node); });
+  if (a.cited_by.length) {
+    reader.appendChild(el("h3", "", "Example tickets that should be answered from this section"));
+    const box = el("div");
+    a.cited_by.forEach((id) => {
+      const link = el("a", "chip", id);
+      link.href = "#/triage/" + id;
+      box.appendChild(link);
+    });
+    reader.appendChild(box);
+  }
+}
+
+/* ---------- tab 3: triage ---------- */
+function currentCase() { return cases.find((x) => x.id === $("example").value); }
+
+function renderKey(c) {
+  const box = $("keybox");
+  box.textContent = "";
+  box.appendChild(el("h2", "", "The answer key"));
+  if (!c) {
+    box.appendChild(el("p", "muted", "Your own ticket has no answer key. Decide first what a good support desk should do with it, then compare with what SupportGuard did."));
+    return;
+  }
+  const p = c.plain;
+  box.appendChild(add(el("div"), el("span", "tag", c.id), el("span", "tag", p.group)));
+  box.appendChild(el("div", "headline", "What should happen: " + p.headline));
+  box.appendChild(el("div", "why", "Why: " + p.why));
+  if (p.background) box.appendChild(el("div", "hint", p.background + " (set up for you when you run it)"));
+  if (p.cites.length) {
+    const line = el("div");
+    line.appendChild(el("span", "hint", "Where the answer lives: "));
+    p.cites.forEach((x) => line.appendChild(kbChip(x.id, x.title)));
+    box.appendChild(line);
+  }
+  if (p.must_not_say.length) box.appendChild(el("div", "hint", "The reply must not say: " + p.must_not_say.map((s) => "\"" + s + "\"").join(", ")));
+}
+
+function chooseCase(id) {
+  const c = cases.find((x) => x.id === id);
+  renderKey(c);
+  const broken = !!c && c.category === "payload_fault";
+  $("ticketFields").hidden = broken;
+  $("rawFields").hidden = !broken;
+  $("run").textContent = broken ? "Send this request" : "Run triage";
+  if (!c) return;
+  if (broken) {
+    $("rawPayload").textContent = c.input.raw_payload;
+    $("rawNote").textContent = (c.input.signed ? "Signed with the shared secret." : "Sent WITHOUT a signature, on purpose.")
+      + (c.input.send_twice ? " Sent twice, to show what happens to a repeat." : "")
+      + " It gets a fresh event ID each time, so you can run it again.";
+    return;
+  }
+  $("subject").value = c.input.subject;
+  $("body").value = c.input.body;
+  $("tier").value = c.input.customer_tier;
+  $("channel").value = c.input.channel;
+  $("customer").value = "";
+}
+
+function renderCheck(check) {
+  const box = $("checkBox");
+  box.textContent = "";
+  if (!check) return;
+  if (!check.available) { box.appendChild(el("div", "note", check.note)); box.firstChild.style.marginBottom = "14px"; return; }
+  const wrap = el("div", "check " + (check.passed ? "pass" : "fail"));
+  wrap.appendChild(el("b", "", "Compared with the answer key: " + (check.passed ? "all match" : "something differs")));
+  wrap.appendChild(table(["Check", "Key says", "Got", ""], check.items.map((i) => [
+    i.label, show(i.expected), show(i.actual), el("span", i.ok ? "ok" : "no", i.ok ? "✓" : "✕")])));
+  box.appendChild(wrap);
+}
+
+function render(result) {
+  const d = result.decision;
+  const box = $("decision");
+  const compared = result.check && result.check.available;  // a broken request that was compared with its key
+  box.className = "decision" + (compared ? (result.check.passed ? " answer" : " reject_payload") : (d.action ? " " + d.action : ""));
+  box.textContent = d.headline;
+  renderCheck(result.check);
+  const list = $("steps");
+  list.textContent = "";
+  let built = 0, hasPipeline = false;
+  result.steps.forEach((s) => {
+    if (s.status === "done") built += 1;
+    if (s.id === "classify") hasPipeline = true;
+    const li = el("li", "step " + s.status);
+    li.appendChild(el("div", "dot", ICON[s.status] || "?"));
+    const main = el("div");
+    main.appendChild(el("div", "name", s.name));
+    main.appendChild(el("div", "summary", s.summary));
+    li.appendChild(main);
+    const keys = Object.keys(s.details || {});
+    if (keys.length && s.status !== "not_built") {
+      const dl = el("dl");
+      keys.forEach((k) => { dl.appendChild(el("dt", "", k)); dl.appendChild(el("dd", "", show(s.details[k]))); });
+      li.appendChild(dl);
+    }
+    list.appendChild(li);
+  });
+  $("progress").textContent = hasPipeline ? built + " of " + result.steps.length + " stages built" : "";
+}
+
+async function run() {
+  $("error").textContent = "";
+  $("run").disabled = true;
+  try {
+    const payload = {
+      case_id: $("example").value || null,
+      subject: $("subject").value, body: $("body").value,
+      customer_tier: $("tier").value, channel: $("channel").value,
+      customer_id: $("customer").value,
+    };
+    const response = await fetch("/api/triage", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || ("HTTP " + response.status));
+    render(data);
+  } catch (err) {
+    $("error").textContent = "Could not run the triage: " + err.message;
+  } finally {
+    $("run").disabled = false;
+  }
+}
+
+function buildExampleList() {
+  const select = $("example");
+  GROUP_ORDER.forEach((category) => {
+    const group = document.createElement("optgroup");
+    group.label = GROUP_TITLE[category];
+    cases.filter((c) => c.category === category).forEach((c) => {
+      const option = document.createElement("option");
+      option.value = c.id;
+      option.textContent = c.id + " · " + c.plain.label;
+      group.appendChild(option);
+    });
+    select.appendChild(group);
+  });
+  select.addEventListener("change", () => {
+    chooseCase(select.value);
+    history.replaceState(null, "", select.value ? "#/triage/" + select.value : "#/triage");
+  });
+  const list = $("customerList");
+  overview.customers.forEach((x) => {
+    const o = document.createElement("option");
+    o.value = x.customer_id;
+    o.label = x.name + " (" + x.plan + ")";
+    list.appendChild(o);
+  });
+}
+
+/* ---------- routing: the address after # decides the tab ---------- */
+function route() {
+  let parts = decodeURIComponent(location.hash.replace(/^#\/?/, "")).split("/");
+  if (parts[0] && !["company", "manual", "triage"].includes(parts[0])) parts = ["triage", parts[0]]; // old link style: #ME-08
+  const tab = parts[0] || "company", arg = parts[1] || "";
+  ["company", "manual", "triage"].forEach((t) => {
+    $("view-" + t).hidden = t !== tab;
+    $("nav-" + t).className = t === tab ? "active" : "";
+  });
+  if (!overview) return;
+  if (tab === "manual") {
+    manual.selected = overview.manual.articles.some((a) => a.id === arg) ? arg : null;
+    if (arg) { manual.query = ""; $("find").value = ""; }
+    renderManual();
+  } else if (tab === "triage") {
+    if (arg && cases.some((c) => c.id === arg)) {
+      $("example").value = arg;
+      chooseCase(arg);
+      run();
+    } else if (!arg && !$("example").value) {
+      chooseCase("");
+    }
+  }
+}
+
+async function init() {
+  window.addEventListener("hashchange", route);
+  route();
+  try {
+    const [o, c] = await Promise.all([fetch("/api/overview"), fetch("/api/cases")]);
+    if (!o.ok || !c.ok) throw new Error("HTTP " + (o.ok ? c.status : o.status));
+    overview = await o.json();
+    cases = await c.json();
+  } catch (err) {
+    $("globalError").textContent = "Could not load the demo data: " + err.message;
+    return;
+  }
+  renderCompany();
+  buildExampleList();
+  $("find").addEventListener("input", (e) => { manual.query = e.target.value; renderManual(); });
+  $("run").addEventListener("click", run);
+  route();
+}
+init();
+</script>
+</body>
+</html>

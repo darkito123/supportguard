@@ -1,8 +1,8 @@
 # SupportGuard
 
-**A self-hosted L2 support triage engine that answers only what it can cite, and escalates everything else.**
+**A self-hosted support triage engine that prepares every ticket for a human agent: a cited draft reply when the manual covers it, a reasoned brief when it does not.**
 
-SupportGuard ingests support tickets via JSON webhooks, stores them in SQLite, runs diagnostic SQL against ticket history, and drafts answers using retrieval over a product manual. Every factual sentence must carry an inline citation to a knowledge-base section; if it can't, the ticket is escalated to a human L2 queue with a reason code.
+SupportGuard ingests support tickets via JSON webhooks, stores them in SQLite, runs diagnostic SQL against ticket history, and drafts answers using retrieval over a product manual. Every factual sentence must carry an inline citation to a knowledge-base section; if it can't, no answer is invented: the ticket goes to the agent as a brief with a reason code. **A person always makes the final call.**
 
 It ships with an automated evaluation harness (34 test cases) that measures citation precision, hallucination rate, and escalation accuracy, so the guardrails are tested, not assumed.
 
@@ -14,7 +14,9 @@ It ships with an automated evaluation harness (34 test cases) that measures cita
 |---|---|
 | Webhook ingestion (HMAC check, schema validation, idempotency, SQLite) | Built and covered by tests |
 | Synthetic knowledge base and seed data | Built |
-| SQL diagnostics, retrieval, triage rules, citation validator | Not built yet |
+| Topic classifier (keywords), SQL diagnostics (repeat contact, open incidents, account) | Built and covered by tests |
+| Demo page: 1) the fictional company, 2) a manual reader, 3) a ticket inbox showing each pipeline stage | Built; unbuilt stages are shown greyed out. The 4 broken-request cases already run end to end and are compared with their answer key |
+| Retrieval, triage rules, drafter, citation validator | Not built yet |
 | Evaluation harness (`evals/run_evals.py`) | Not built yet; the 34 cases exist in `evals/cases.jsonl` |
 
 Sections below describe the intended design. Retrieval will start as BM25 only, and the first answer
@@ -23,6 +25,16 @@ without an LLM. Embeddings and an LLM drafter are planned as optional plug-ins. 
 empty until they are produced by a real run.
 
 ---
+
+## Design decision: a human always reviews
+
+SupportGuard does not remove the support agent. It sits in front of the agent and does the preparation, so the agent's job becomes reviewing instead of researching and writing:
+
+- **Ticket the manual covers:** the agent receives a ready draft with a citation after every claim. Checking it and sending it is the whole job.
+- **Ticket that needs a decision or action** (security, refunds, data loss, legal, outage, repeat contact, priority customer): the agent receives a brief with the reason code, the history and the relevant manual sections. No answer is drafted for things the manual does not say.
+- **Ticket that is not support** (off-topic, attempts to override the rules): the agent receives it marked as such, with a suggested polite decline.
+
+The target is to cut handling time on routine tickets from minutes of research and writing to a short review. That is a hypothesis taken from the author's support work, **not a result of this project**: SupportGuard measures routing and citation quality on synthetic tickets, not handling time. The risk of this design is reviewer over-trust (approving a wrong draft without looking), which is why each claim carries its citation, so a check takes seconds.
 
 ## Why this exists
 
@@ -45,8 +57,10 @@ AI agents now resolve a large share of tier-1 support. The hard part is the boun
             │  pipeline    │   3. retrieve top-k KB chunks (embeddings + BM25)
             └──────┬───────┘   4. draft answer with inline [KB-xxx] citations
                    │           5. citation validator: every claim maps to a retrieved chunk
+   6. hand-off: case file for the human agent, who reviews and sends
                    ▼
-        answer  |  escalate(reason)  |  refuse(out_of_scope)  |  reject_payload(4xx)
+        reject_payload(4xx)  |  case file for a human agent:
+                                 draft reply + citations  |  brief + reason code  |  suggested decline
 ```
 
 ## Features
@@ -72,7 +86,20 @@ python scripts/seed_db.py     # synthetic customers + ticket history
 uvicorn app.main:app --reload
 ```
 
-Send a signed test ticket:
+Then open **http://localhost:8000** for the demo page. It has three tabs:
+
+1. **The company**: what the fictional product (Orbitly) is, its roles, plans, customers, current
+   incidents, what SupportGuard may do with a ticket, and why a ticket is handed to a person.
+2. **The manual**: every section of the product manual, readable, with a plain word filter.
+3. **Triage a ticket**: pick an example (or write your own). The page shows the answer key (what
+   should happen, and why), then the pipeline working on the ticket. Stages that are not built yet
+   are shown greyed out. The "Broken requests" examples send malformed or unsigned webhooks and
+   compare the server's answer with the key.
+
+On Windows you can also double-click `run_demo.bat`. The demo page is for local use only: the
+server signs the request on behalf of the browser.
+
+Send a signed test ticket from the command line:
 
 ```bash
 python scripts/send_ticket.py examples/ticket_calendar_sync.json
@@ -186,12 +213,18 @@ supportguard/
 │   ├── main.py            # FastAPI app and webhook endpoint
 │   ├── models.py          # Pydantic ticket schema
 │   ├── security.py        # HMAC verification
+│   ├── kb.py              # splits the manual into sections
+│   ├── company.py         # company profile + live state for the demo page
+│   ├── cases.py           # eval cases, background setup, plain-language answer key
+│   ├── demo.py            # backend of the demo page
 │   ├── triage.py          # pipeline: rules → SQL → retrieval → draft → validate
 │   ├── retrieval.py       # hybrid BM25 + embeddings
 │   ├── citations.py       # citation validator
 │   ├── escalation.py      # rule engine and reason codes
 │   └── diagnostics.sql    # SQL diagnostic queries
-├── data/kb/orbitly_manual.md
+├── data/
+│   ├── kb/orbitly_manual.md
+│   └── company.json       # company profile, actions, reason-code definitions
 ├── evals/
 │   ├── cases.jsonl
 │   ├── run_evals.py
