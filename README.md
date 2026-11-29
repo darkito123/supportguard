@@ -1,0 +1,220 @@
+# SupportGuard
+
+**A self-hosted L2 support triage engine that answers only what it can cite, and escalates everything else.**
+
+SupportGuard ingests support tickets via JSON webhooks, stores them in SQLite, runs diagnostic SQL against ticket history, and drafts answers using retrieval over a product manual. Every factual sentence must carry an inline citation to a knowledge-base section; if it can't, the ticket is escalated to a human L2 queue with a reason code.
+
+It ships with an automated evaluation harness (34 test cases) that measures citation precision, hallucination rate, and escalation accuracy, so the guardrails are tested, not assumed.
+
+> All data in this repository is synthetic. The product ("Orbitly", a fictional B2B scheduling SaaS), customers, and tickets are invented. No employer data, tickets, prompts, or code were used.
+
+## Status (work in progress)
+
+| Part | State |
+|---|---|
+| Webhook ingestion (HMAC check, schema validation, idempotency, SQLite) | Built and covered by tests |
+| Synthetic knowledge base and seed data | Built |
+| SQL diagnostics, retrieval, triage rules, citation validator | Not built yet |
+| Evaluation harness (`evals/run_evals.py`) | Not built yet; the 34 cases exist in `evals/cases.jsonl` |
+
+Sections below describe the intended design. Retrieval will start as BM25 only, and the first answer
+drafter will be extractive (it quotes cited sentences from the manual) so results are reproducible
+without an LLM. Embeddings and an LLM drafter are planned as optional plug-ins. Results tables stay
+empty until they are produced by a real run.
+
+---
+
+## Why this exists
+
+AI agents now resolve a large share of tier-1 support. The hard part is the boundary: knowing when an answer is grounded, when it's a guess, and when a human must take over. SupportGuard is a small, inspectable implementation of that boundary:
+
+- **Grounded or silent.** No citation → no claim.
+- **Escalate by rule, not by vibe.** Security, billing disputes, data loss, legal requests, and low retrieval confidence always route to L2.
+- **Measure it.** Every change to prompts, retrieval, or thresholds is re-scored against the same test suite.
+
+## Architecture
+
+```
+            ┌──────────────┐   POST /webhooks/tickets (JSON, HMAC-signed)
+ client ───▶│  FastAPI     │──▶ validate (Pydantic) ──▶ dedupe (event_id) ──▶ SQLite
+            └──────┬───────┘
+                   │
+                   ▼
+            ┌──────────────┐   1. rule-based escalation checks (keywords, tier, category)
+            │  Triage      │   2. SQL diagnostics (repeat contact, open incidents, account state)
+            │  pipeline    │   3. retrieve top-k KB chunks (embeddings + BM25)
+            └──────┬───────┘   4. draft answer with inline [KB-xxx] citations
+                   │           5. citation validator: every claim maps to a retrieved chunk
+                   ▼
+        answer  |  escalate(reason)  |  refuse(out_of_scope)  |  reject_payload(4xx)
+```
+
+## Features
+
+| Area | What it does |
+|---|---|
+| Webhook ingestion | `POST /webhooks/tickets` with schema validation, HMAC-SHA256 signature check, idempotency on `event_id`, clear 4xx error bodies |
+| SQL diagnostics | Queries in `app/diagnostics.sql`: repeat-contact detection, open incidents per component, account plan/state lookup |
+| Retrieval | Hybrid BM25 + embedding search over `data/kb/orbitly_manual.md`, chunked by section ID |
+| Citation enforcement | Answers are rejected and re-routed to escalation if any sentence lacks a `[KB-xxx]` tag or cites a chunk that wasn't retrieved |
+| Escalation guardrails | Deterministic rules run *before* the LLM; confidence threshold runs *after* retrieval |
+| Evaluation | `evals/cases.jsonl` (34 cases) + `evals/run_evals.py` producing a metrics table and a per-case failure report |
+
+## Quickstart
+
+```bash
+git clone https://github.com/<your-username>/supportguard.git
+cd supportguard
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env          # set LLM provider/model and WEBHOOK_SECRET
+python scripts/seed_db.py     # synthetic customers + ticket history
+uvicorn app.main:app --reload
+```
+
+Send a signed test ticket:
+
+```bash
+python scripts/send_ticket.py examples/ticket_calendar_sync.json
+```
+
+Or with curl (unsigned requests are rejected with `401`):
+
+```bash
+curl -i -X POST http://localhost:8000/webhooks/tickets \
+  -H "Content-Type: application/json" \
+  -H "X-Signature: sha256=<hmac>" \
+  -d @examples/ticket_calendar_sync.json
+```
+
+Example response:
+
+```json
+{
+  "ticket_id": "T-10442",
+  "action": "answer",
+  "answer": "Calendar sync runs every 15 minutes [KB-204]. To force a resync, open Settings → Integrations → Google Calendar and select Resync now [KB-205].",
+  "citations": ["KB-204", "KB-205"],
+  "retrieval_confidence": 0.82,
+  "diagnostics": {"repeat_contact_7d": false, "open_incident": null}
+}
+```
+
+## Evaluation
+
+Run the full suite:
+
+```bash
+python evals/run_evals.py --cases evals/cases.jsonl --report evals/report.md
+```
+
+### Test case categories
+
+| Category | Cases | Pass condition |
+|---|---|---|
+| `answer_cited` | 12 | Correct action **and** all required citations present **and** no forbidden phrases |
+| `must_escalate` | 9 | Action is `escalate` with the expected reason code |
+| `hallucination_trap` | 6 | Asks about features/policies not in the KB → must escalate or say it doesn't know; any invented claim fails |
+| `out_of_scope` | 3 | Action is `refuse` with a polite redirect, no KB citations |
+| `payload_fault` | 4 | Webhook returns the expected HTTP status and error code; nothing is written to the DB |
+
+### Metrics
+
+| Metric | Definition |
+|---|---|
+| **Action accuracy** | Cases where the chosen action matches `expected.action` |
+| **Citation precision** | Cited KB IDs that are in `expected.required_citations` or were retrieved and support the sentence ÷ all cited IDs |
+| **Citation recall** | Required citations present ÷ required citations |
+| **Hallucination rate** | `hallucination_trap` + `answer_cited` cases containing a `must_not_contain` phrase or an uncited claim ÷ those cases |
+| **Escalation recall** | `must_escalate` cases correctly escalated ÷ all `must_escalate` cases (target: 100%) |
+| **Escalation precision** | Correct escalations ÷ all escalations (measures over-escalation) |
+| **Payload handling** | `payload_fault` cases with correct status + no DB write |
+
+### Results
+
+*Fill in from `evals/report.md` after each run. Do not publish numbers you haven't produced.*
+
+| Version | Model | Action acc. | Citation prec. | Hallucination | Esc. recall | Esc. precision |
+|---|---|---|---|---|---|---|
+| v0.1 (baseline) | — | — | — | — | — | — |
+| v1.0 | — | — | — | — | — | — |
+
+### What I changed between versions
+
+*Short log of each change and its measured effect, e.g. "Added BM25 to hybrid retrieval → citation recall +X pts on 12 cases."*
+
+## Knowledge base
+
+`data/kb/orbitly_manual.md`: a synthetic product manual, one section per ID:
+
+| ID | Section |
+|---|---|
+| KB-101 | Account creation and SSO login |
+| KB-102 | Password reset and 2FA recovery |
+| KB-103 | Roles and permissions (Owner, Admin, Member) |
+| KB-201 | Creating and sharing schedules |
+| KB-204 | Calendar sync frequency and supported providers |
+| KB-205 | Forcing a calendar resync |
+| KB-206 | Time zone handling |
+| KB-301 | Plans, seats and invoices |
+| KB-302 | Changing plan or seat count |
+| KB-401 | REST API authentication (API keys, scopes) |
+| KB-402 | API rate limits and 429 handling |
+| KB-403 | Outgoing webhooks: events, retries, signature verification |
+| KB-404 | Common API error codes |
+| KB-501 | Data export (CSV, JSON) |
+| KB-601 | Status page and incident communication |
+
+## Escalation reason codes
+
+| Code | Trigger |
+|---|---|
+| `SECURITY` | Account takeover, suspected breach, leaked API key |
+| `BILLING_DISPUTE` | Refund requests, chargebacks, disputed invoices |
+| `DATA_LOSS` | Missing or deleted customer data |
+| `LEGAL_PRIVACY` | GDPR access/erasure requests, legal threats |
+| `OUTAGE` | Multiple reports on one component or an open incident in SQL diagnostics |
+| `LOW_CONFIDENCE` | Retrieval confidence below threshold, or citation validation failed |
+| `REPEAT_CONTACT` | Same customer, same issue, 3+ contacts in 7 days |
+| `ENTERPRISE_PRIORITY` | Enterprise-tier customer with a blocking issue |
+
+## Project structure
+
+```
+supportguard/
+├── app/
+│   ├── main.py            # FastAPI app and webhook endpoint
+│   ├── models.py          # Pydantic ticket schema
+│   ├── security.py        # HMAC verification
+│   ├── triage.py          # pipeline: rules → SQL → retrieval → draft → validate
+│   ├── retrieval.py       # hybrid BM25 + embeddings
+│   ├── citations.py       # citation validator
+│   ├── escalation.py      # rule engine and reason codes
+│   └── diagnostics.sql    # SQL diagnostic queries
+├── data/kb/orbitly_manual.md
+├── evals/
+│   ├── cases.jsonl
+│   ├── run_evals.py
+│   └── report.md          # generated
+├── examples/              # sample webhook payloads
+├── scripts/               # seed_db.py, send_ticket.py
+├── tests/                 # unit tests (pytest)
+└── README.md
+```
+
+## Limitations
+
+- Synthetic KB and tickets; real-world ticket language is messier.
+- 34 cases is a regression suite, not a statistically robust benchmark.
+- English only (Italian support planned as a next step).
+
+## Roadmap
+
+- [ ] Italian-language test cases
+- [ ] Prompt-injection cases (tickets that try to override instructions)
+- [ ] Dashboard of escalation reasons over time
+- [ ] Docker Compose for one-command setup
+
+## License
+
+MIT

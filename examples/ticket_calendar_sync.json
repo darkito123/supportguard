@@ -1,0 +1,10 @@
+{
+  "event_id": "evt_example_0001",
+  "ticket": {
+    "subject": "Calendar not updating",
+    "body": "My Google Calendar events take ages to show up in Orbitly. How often does it sync?",
+    "customer_tier": "pro",
+    "channel": "email",
+    "customer_id": "C-0003"
+  }
+}
