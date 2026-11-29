@@ -13,15 +13,19 @@ import uuid
 from datetime import datetime
 from typing import Any, Dict, Optional, Tuple
 
-from app.cases import apply_setup, find_case
+from app.cases import apply_setup, compare_with_key, find_case
 from app.security import sign
 from app.triage import triage_ticket
 from app.webhook import handle_webhook
 
 
-# Until the rules, search and drafting stages exist there is no decision to compare with the key.
-NO_CHECK = {"available": False, "passed": None, "items": [],
-            "note": "SupportGuard cannot decide yet (the later stages are not built), so there is nothing to compare with the answer key."}
+def _no_check(note: str) -> Dict[str, Any]:
+    return {"available": False, "passed": None, "items": [], "note": note}
+
+
+NO_KEY = _no_check("Your own ticket has no answer key, so there is nothing to compare with.")
+EDITED = _no_check("You changed the example, so its answer key no longer applies.")
+REJECTED = _no_check("The request never got past the door, so there is no decision to compare.")
 
 
 def _count_tickets(conn: sqlite3.Connection) -> int:
@@ -128,7 +132,7 @@ def run_demo(
             "steps": steps,
             "decision": {"action": "reject_payload", "reason": body.get("error_code"),
                          "headline": "Rejected at the door: " + message},
-            "check": NO_CHECK,
+            "check": REJECTED,
         }
 
     result = triage_ticket(conn, body["ticket_id"], now=now)
@@ -138,5 +142,11 @@ def run_demo(
         "details": {"ticket": body["ticket_id"], "http status": status},
     }
     result["steps"].insert(0, receive)
-    result["check"] = NO_CHECK
+    case = find_case(case_id) if case_id else None
+    if case is None:
+        result["check"] = NO_KEY
+    elif any(form.get(k) != case["input"][k] for k in ("subject", "body", "customer_tier")):
+        result["check"] = EDITED
+    else:
+        result["check"] = compare_with_key(case, result["decision"])
     return 200, result

@@ -432,17 +432,19 @@ function renderCheck(check) {
   box.textContent = "";
   if (!check) return;
   if (!check.available) { box.appendChild(el("div", "note", check.note)); box.firstChild.style.marginBottom = "14px"; return; }
+  const footnote = check.note ? el("div", "hint", check.note) : null;
   const wrap = el("div", "check " + (check.passed ? "pass" : "fail"));
   wrap.appendChild(el("b", "", "Compared with the answer key: " + (check.passed ? "all match" : "something differs")));
   wrap.appendChild(table(["Check", "Key says", "Got", ""], check.items.map((i) => [
     i.label, show(i.expected), show(i.actual), el("span", i.ok ? "ok" : "no", i.ok ? "✓" : "✕")])));
+  if (footnote) wrap.appendChild(footnote);
   box.appendChild(wrap);
 }
 
 function render(result) {
   const d = result.decision;
   const box = $("decision");
-  const compared = result.check && result.check.available;  // a broken request that was compared with its key
+  const compared = result.check && result.check.available && d.action === "reject_payload";  // a broken request compared with its key
   box.className = "decision" + (compared ? (result.check.passed ? " answer" : " reject_payload") : (d.action ? " " + d.action : ""));
   box.textContent = d.headline;
   renderCheck(result.check);

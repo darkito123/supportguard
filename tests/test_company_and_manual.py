@@ -181,10 +181,33 @@ def test_the_unsigned_case_really_leaves_the_signature_out(conn):
     assert signed["steps"][0]["details"]["signature sent"].startswith("sha256=")
 
 
-def test_ticket_runs_say_there_is_nothing_to_compare_yet(conn):
+def test_an_unedited_example_is_compared_with_its_key(conn):
     form = {"case_id": "AC-01", **find_case("AC-01")["input"]}
     _, result = run_demo(conn, SECRET, form)
-    assert result["check"]["available"] is False
+    assert result["check"]["available"] and result["check"]["passed"]
+    assert [i["label"] for i in result["check"]["items"]] == ["Route"]
+
+
+def test_an_escalation_is_compared_on_route_and_reason_code(conn):
+    form = {"case_id": "ME-04", **find_case("ME-04")["input"]}
+    _, result = run_demo(conn, SECRET, form)
+    assert [i["label"] for i in result["check"]["items"]] == ["Route", "Reason code"]
+    assert result["check"]["passed"]
+
+
+def test_a_wrong_decision_is_shown_as_a_mismatch(conn):
+    """AC-06 is a known miss (the manual lacks the word 'lisbon'): the page must say so, not hide it."""
+    form = {"case_id": "AC-06", **find_case("AC-06")["input"]}
+    _, result = run_demo(conn, SECRET, form)
+    assert result["check"]["available"] and not result["check"]["passed"]
+    assert result["decision"]["action"] == "escalate" and result["decision"]["reason"] == "LOW_CONFIDENCE"
+
+
+def test_an_edited_example_or_own_ticket_has_no_key_to_compare_with(conn):
+    edited = {"case_id": "AC-01", **find_case("AC-01")["input"], "body": "something else entirely"}
+    assert run_demo(conn, SECRET, edited)[1]["check"]["available"] is False
+    own = {"subject": "Hi", "body": "How do I export to CSV?", "customer_tier": "pro", "channel": "email"}
+    assert run_demo(conn, SECRET, own)[1]["check"]["available"] is False
 
 
 # ---- the page ----

@@ -14,9 +14,7 @@ from typing import Any, Dict, List, Optional
 from app.classifier import classify
 from app.diagnostics import run_diagnostics
 from app.retrieval import default_index
-
-RULES_STAGE = ("rules", "Escalation rules",
-               "Security, billing disputes, data loss, legal requests, repeat contact, outage.")
+from app.rules import REPEAT_THRESHOLD_PRIOR, decide
 
 NOT_BUILT_STAGES = [
     ("draft", "Draft the answer", "Write a reply that cites the manual."),
@@ -71,14 +69,28 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
         "account state": diag.account_state,
     }))
 
-    # Stage: escalation rules (not built yet; shown in its place in the pipeline)
-    steps.append(_step(RULES_STAGE[0], RULES_STAGE[1], "not_built", "Not built yet. " + RULES_STAGE[2]))
-
-    # Stage: search the manual, then check the best section really covers the question
+    # The search and the rules are computed together: the route needs both.
     index = default_index()
     question = f"{row['subject']} {row['body']}"
     hits = index.search(question)
     coverage = index.check_coverage(question, hits)
+    route = decide(row["subject"], row["body"], row["customer_tier"], cls, diag, coverage)
+
+    # Stage: escalation rules (reason codes), then the scope check
+    fired = [h.reason for h in route.hits]
+    if fired:
+        rules_summary = "Rule fired: " + ", ".join(fired)
+    else:
+        rules_summary = "No escalation rule fired"
+    rules_summary += "; scope: " + route.scope
+    steps.append(_step("rules", "Escalation rules", "done", rules_summary, {
+        "reason codes that fired": fired,
+        "evidence": "; ".join(f"{h.reason}: {', '.join(h.evidence)}" for h in route.hits),
+        "scope check": route.scope,
+        "repeat-contact limit": f"{REPEAT_THRESHOLD_PRIOR} earlier contacts, so the 3rd contact or later",
+    }))
+
+    # Stage: search the manual, then check the best section really covers the question
     best = hits[0] if hits else None
     if coverage.covered:
         summary = f"Covered: {best.id} {best.title}"
@@ -95,12 +107,15 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
     for step_id, name, what in NOT_BUILT_STAGES:
         steps.append(_step(step_id, name, "not_built", "Not built yet. " + what))
 
+    if route.action == "answer":
+        headline = (f"Decision: ANSWER. A draft reply will be prepared from {best.id}. "
+                    "(The draft itself is not built yet.)")
+    elif route.action == "escalate":
+        headline = f"Decision: ESCALATE to a person. Reason: {route.reason}. {route.explanation}"
+    else:
+        headline = f"Decision: REFUSE (suggest a polite decline). {route.explanation}"
     return {
         "ticket_id": ticket_id,
         "steps": steps,
-        "decision": {
-            "action": None,
-            "reason": None,
-            "headline": "Nothing prepared yet: the rules, search, drafting and hand-off stages are not built.",
-        },
+        "decision": {"action": route.action, "reason": route.reason, "headline": headline},
     }

@@ -40,8 +40,8 @@ def test_every_stage_is_listed_in_order_and_unbuilt_ones_are_marked(conn):
     assert status == 200
     assert [s["id"] for s in result["steps"]] == STAGE_ORDER
     built = {s["id"] for s in result["steps"] if s["status"] == "done"}
-    assert built == {"receive", "classify", "history", "retrieve"}
-    assert result["decision"]["action"] is None
+    assert built == {"receive", "classify", "history", "rules", "retrieve"}
+    assert result["decision"]["action"] == "answer"
 
 
 def test_classification_is_shown_and_saved_on_the_stored_ticket(conn):

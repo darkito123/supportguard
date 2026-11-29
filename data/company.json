@@ -123,7 +123,7 @@
     {
       "code": "REPEAT_CONTACT",
       "label": "Repeat contact",
-      "trigger": "The same customer has already written several times about the same problem in the last 7 days.",
+      "trigger": "The same customer has already written at least twice before about the same problem in the last 7 days, so this is their 3rd contact or more.",
       "why": "The standard answer has already failed. A person should take over instead of repeating it."
     },
     {

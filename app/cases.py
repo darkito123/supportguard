@@ -160,3 +160,21 @@ def explain_case(case: Dict[str, Any]) -> Dict[str, Any]:
 def cases_view(path: Path = CASES_FILE) -> List[Dict[str, Any]]:
     """All cases (tickets and broken requests) with their plain-language explanation."""
     return [{**case, "plain": explain_case(case)} for case in load_cases(path)]
+
+
+def compare_with_key(case: Dict[str, Any], decision: Dict[str, Any]) -> Dict[str, Any]:
+    """Compare the program's decision with the answer key: the route, and the reason code if escalated."""
+    expected = case["expected"]
+    items = [{"label": "Route", "expected": expected["action"], "actual": decision.get("action")}]
+    if expected["action"] == "escalate":
+        items.append({"label": "Reason code", "expected": expected.get("escalation_reason"),
+                      "actual": decision.get("reason")})
+    for item in items:
+        item["ok"] = item["expected"] == item["actual"]
+    return {
+        "available": True,
+        "passed": all(item["ok"] for item in items),
+        "items": items,
+        "note": "Only the route and the reason code are compared for now. Citations and wording "
+                "are checked once the drafter and the citation validator exist.",
+    }

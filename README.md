@@ -17,7 +17,8 @@ It ships with an automated evaluation harness (34 test cases) that measures cita
 | Topic classifier (keywords), SQL diagnostics (repeat contact, open incidents, account) | Built and covered by tests |
 | Demo page: 1) the fictional company, 2) a manual reader, 3) a ticket inbox showing each pipeline stage | Built; unbuilt stages are shown greyed out. The 4 broken-request cases already run end to end and are compared with their answer key |
 | Manual search (BM25) and coverage check | Built and covered by tests; tuned on the example cases, see Limitations |
-| Triage rules, drafter, citation validator, hand-off | Not built yet |
+| Escalation rules (one per reason code) and the final route (answer / escalate / refuse) | Built and covered by tests; example score is optimistic, see Limitations |
+| Drafter, citation validator, hand-off | Not built yet |
 | Evaluation harness (`evals/run_evals.py`) | Not built yet; the 34 cases exist in `evals/cases.jsonl` |
 
 Sections below describe the intended design. Retrieval will start as BM25 only, and the first answer
@@ -205,7 +206,7 @@ python evals/run_evals.py --cases evals/cases.jsonl --report evals/report.md
 | `LEGAL_PRIVACY` | GDPR access/erasure requests, legal threats |
 | `OUTAGE` | Multiple reports on one component or an open incident in SQL diagnostics |
 | `LOW_CONFIDENCE` | Retrieval confidence below threshold, or citation validation failed |
-| `REPEAT_CONTACT` | Same customer, same issue, 3+ contacts in 7 days |
+| `REPEAT_CONTACT` | Same customer, same issue, 3+ contacts in 7 days (this one included) |
 | `ENTERPRISE_PRIORITY` | Enterprise-tier customer with a blocking issue |
 
 ## Project structure
@@ -239,6 +240,8 @@ supportguard/
 ```
 
 ## Limitations
+
+- **The rules are phrase patterns, written by someone who had seen the example cases.** Each rule implements one reason-code definition (`data/company.json`), and the phrase lists come from those definitions and general support knowledge, not from copying case sentences. Even so, on the 30 example tickets all 9 must-escalate, all 6 trap and all 3 off-topic tickets are routed as the key says, which says little about tickets written in different words. The real test is tickets written afterwards and never used to adjust the rules; their results go in the table below, whatever they show. Keyword rules also miss misspellings and indirect wording (for example a security problem described without any of the listed phrases), and they can fire on innocent text. The tests include near misses for exactly that.
 
 - **The coverage check is vocabulary-based, and tuned on the example cases.** The manual search (BM25) scores how well words match, which cannot tell "the manual covers this" from "the manual shares a few words with this". Coverage therefore also looks for question words the manual has never seen (`apple`, `iCloud`, `GraphQL`). On the 30 example tickets this holds back all 6 traps but also 4 of the 12 answerable tickets (AC-06, AC-08, AC-11, AC-12), because they use words the manual does not (`lisbon`, `unauthorized`, `resend`, `report`). The design leans toward holding back, since a human reviews anyway and a wrong draft is the worse error. A word list (`FILLER`) and two thresholds were set while looking at these cases, so the numbers will be optimistic for new tickets. The score floor (5.0) is a guess: no example case needs it, it only stops vague one-word questions such as "seats".
 
