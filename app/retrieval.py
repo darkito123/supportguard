@@ -57,6 +57,7 @@ tomorrow week weeks day days time times morning another every always already eve
 thanks thank hello hi hey sorry able like use used using see seems seem take takes took make makes
 made new old good bad better best first last next many much lot lots thing things something
 anything someone anyone nobody everyone team
+question questions ask asking employee employees staff people everybody colleague
 """.split())
 
 

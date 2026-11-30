@@ -41,6 +41,15 @@ def test_filler_is_matched_after_stemming():
     assert terms("it says", drop_filler=True) == []  # "says" -> "say", a filler word
 
 
+def test_generic_ticket_words_are_filler_not_topics():
+    assert terms("A question from our employees, staff and people", drop_filler=True) == []
+
+
+def test_a_plain_question_with_a_generic_subject_word_is_still_covered():
+    cov = default_index().check_coverage("Calendar question. How often does the calendar sync?")
+    assert cov.covered, cov
+
+
 # ---- BM25 ranking ----
 
 def test_the_section_about_the_topic_ranks_first(tiny):

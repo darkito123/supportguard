@@ -126,6 +126,27 @@ def test_enterprise_priority_needs_a_blocking_problem_not_just_the_plan():
     assert "ENTERPRISE_PRIORITY" not in hits("our nightly import is failing", tier="pro")
 
 
+@pytest.mark.parametrize("text", [
+    "Calendar is not syncing for all our employees. Can you help us sync it?",   # reported by the author
+    "The export isn't loading for our whole team",
+    "Reports no longer update since Friday",
+    "Our webhook doesn't send anything to the billing system",
+])
+def test_enterprise_priority_also_fires_when_something_stops_working_without_an_error_word(text):
+    assert "ENTERPRISE_PRIORITY" in hits(text, tier="enterprise")
+    assert "ENTERPRISE_PRIORITY" not in hits(text, tier="starter")
+
+
+@pytest.mark.parametrize("text", [
+    "Does the calendar sync work with Outlook?",
+    "How often does it sync, and can I change that?",
+    "We would like to know how the roles work",
+    "We did not choose this plan last year but the calendar loads fine",   # negation far from the verb
+])
+def test_enterprise_priority_stays_quiet_on_questions_that_only_contain_working_words(text):
+    assert "ENTERPRISE_PRIORITY" not in hits(text, tier="enterprise")
+
+
 def test_enterprise_is_also_recognised_from_the_account_on_file():
     diag = Diagnostics(0, [], "enterprise", "active")
     assert "ENTERPRISE_PRIORITY" in hits("the export is failing", tier="pro", diag=diag)

@@ -127,6 +127,10 @@ BLOCKING = [
     r"\b(?:fail|fails|failed|failing)\b", r"\bnot working\b", r"\bstopped working\b",
     r"\b(?:down|outage|broken)\b", r"\b(?:urgent|asap|critical)\b",
     r"\bcloses? (?:today|tomorrow)\b", r"\bdeadline\b", r"\berror\b",
+    # a function that should work and does not: "isn't syncing", "doesn't load", "no longer updates"
+    r"\b(?:not|isn't|aren't|won't|doesn't|don't|didn't|never|no longer)\b[^.!?]{0,15}\b"
+    r"(?:work(?:s|ing)?|sync(?:s|ing)?|load(?:s|ing)?|updat(?:e|es|ing)|show(?:s|ing)?|open(?:s|ing)?|"
+    r"send(?:s|ing)?|run(?:s|ning)?|connect(?:s|ing)?|export(?:s|ing)?)\b",
 ]
 
 # ---------------------------------------------------------------- scope (refuse)
