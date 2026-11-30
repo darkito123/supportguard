@@ -13,15 +13,12 @@ from typing import Any, Dict, List, Optional
 
 from app.classifier import classify
 from app.diagnostics import run_diagnostics
+from app.draft import DECLINE_TEXT, write_draft
+from app.handoff import build_case_file
 from app.retrieval import default_index
-from app.rules import REPEAT_THRESHOLD_PRIOR, decide
+from app.rules import REPEAT_THRESHOLD_PRIOR, Route, decide
+from app.validator import validate_decline, validate_draft
 
-NOT_BUILT_STAGES = [
-    ("draft", "Draft the answer", "Write a reply that cites the manual."),
-    ("validate", "Verify the citations", "Check that every citation is real and fits the sentence."),
-    ("handoff", "Hand to the agent",
-     "Bundle draft or brief, citations, reason and history into one case file. The agent reviews and sends."),
-]
 
 
 def _step(step_id: str, name: str, status: str, summary: str, details: Optional[Dict[str, Any]] = None,
@@ -103,13 +100,53 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
         "words the manual never mentions": coverage.unknown,
     }, links=[{"id": h.id, "title": h.title, "score": h.score} for h in hits]))
 
-    # Stages not built yet
-    for step_id, name, what in NOT_BUILT_STAGES:
-        steps.append(_step(step_id, name, "not_built", "Not built yet. " + what))
+    # Stage: draft. Only an "answer" gets a reply. The citation check can still turn it into an escalation.
+    draft = validation = None
+    downgrade_note = None
+    if route.action == "answer":
+        draft = write_draft(question, best.id)
+        steps.append(_step("draft", "Draft the answer", "done",
+                           f"Wrote a draft from {best.id}, copying sentences from the manual and citing each one.",
+                           {"section used": f"{best.id} {best.title}", "sentences copied": draft.count("[" + best.id + "]")}))
+        validation = validate_draft(draft)
+        if validation.ok:
+            steps.append(_step("validate", "Verify the citations", "done",
+                               "Passed: every sentence is cited, and each cited section really contains it.",
+                               {"sections cited": validation.citations}))
+        else:
+            steps.append(_step("validate", "Verify the citations", "failed",
+                               "Failed: " + validation.problems[0],
+                               {"problems": validation.problems}))
+            downgrade_note = "The draft failed the citation check, so no draft is offered. " + " ".join(validation.problems)
+            route = Route("escalate", "LOW_CONFIDENCE", route.hits, route.scope, downgrade_note)
+            draft = None
+    elif route.action == "escalate":
+        steps.append(_step("draft", "Draft the answer", "skipped",
+                           "No draft: a person has to decide or act, or the manual does not cover this."))
+        steps.append(_step("validate", "Verify the citations", "skipped", "Nothing to verify: there is no draft."))
+    else:
+        decline = validate_decline(DECLINE_TEXT)
+        steps.append(_step("draft", "Draft the answer", "skipped",
+                           "No answer draft. A polite decline is suggested instead."))
+        steps.append(_step("validate", "Verify the citations", "done" if decline.ok else "failed",
+                           "The suggested decline cites no section, as it should." if decline.ok
+                           else decline.problems[0]))
+
+    # Stage: hand-off. Always last, always built: it packs what the agent will read.
+    case_file = build_case_file(
+        subject=row["subject"], body=row["body"], customer_id=row["customer_id"], tier=row["customer_tier"],
+        route=route, diagnostics=diag, hits=hits, draft=draft, validation=validation,
+        downgrade_note=downgrade_note,
+    )
+    steps.append(_step("handoff", "Hand to the agent", "done",
+                       {"answer": "Case file ready: draft reply with citations.",
+                        "escalate": "Case file ready: brief with the reason and the closest sections.",
+                        "refuse": "Case file ready: suggested polite decline."}[route.action],
+                       {"action": route.action, "reason": route.reason, "next step": case_file["next_step"]}))
 
     if route.action == "answer":
-        headline = (f"Decision: ANSWER. A draft reply will be prepared from {best.id}. "
-                    "(The draft itself is not built yet.)")
+        headline = (f"Decision: ANSWER. A draft reply citing {best.id} is ready. "
+                    "A person reviews it and sends it.")
     elif route.action == "escalate":
         headline = f"Decision: ESCALATE to a person. Reason: {route.reason}. {route.explanation}"
     else:
@@ -118,4 +155,5 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
         "ticket_id": ticket_id,
         "steps": steps,
         "decision": {"action": route.action, "reason": route.reason, "headline": headline},
+        "case_file": case_file,
     }

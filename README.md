@@ -15,10 +15,10 @@ It ships with an automated evaluation harness (34 test cases) that measures cita
 | Webhook ingestion (HMAC check, schema validation, idempotency, SQLite) | Built and covered by tests |
 | Synthetic knowledge base and seed data | Built |
 | Topic classifier (keywords), SQL diagnostics (repeat contact, open incidents, account) | Built and covered by tests |
-| Demo page: 1) the fictional company, 2) a manual reader, 3) a ticket inbox showing each pipeline stage | Built; unbuilt stages are shown greyed out. The 4 broken-request cases already run end to end and are compared with their answer key |
+| Demo page: 1) the fictional company, 2) a manual reader, 3) a ticket inbox showing each pipeline stage and the case file the agent receives | Built. The 4 broken-request cases run end to end and, like every example, are compared with their answer key |
 | Manual search (BM25) and coverage check | Built and covered by tests; tuned on the example cases, see Limitations |
 | Escalation rules (one per reason code) and the final route (answer / escalate / refuse) | Built and covered by tests; example score is optimistic, see Limitations |
-| Drafter, citation validator, hand-off | Not built yet |
+| Extractive drafter, citation validator, hand-off case file | Built and covered by tests. The drafter copies sentences from ONE manual section, so the checker cannot fail on its output today; it is the safety net for a later LLM drafter (see Limitations) |
 | Evaluation harness (`evals/run_evals.py`) | Not built yet; the 34 cases exist in `evals/cases.jsonl` |
 
 Sections below describe the intended design. Retrieval will start as BM25 only, and the first answer
@@ -96,8 +96,9 @@ Then open **http://localhost:8000** for the demo page. It has three tabs:
    incidents, what SupportGuard may do with a ticket, and why a ticket is handed to a person.
 2. **The manual**: every section of the product manual, readable, with a plain word filter.
 3. **Triage a ticket**: pick an example (or write your own). The page shows the answer key (what
-   should happen, and why), then the pipeline working on the ticket. Stages that are not built yet
-   are shown greyed out. The "Broken requests" examples send malformed or unsigned webhooks and
+   should happen, and why), then the case file the human agent would receive (draft reply with
+   clickable citations, or a brief, or a suggested decline), then every pipeline stage in order.
+   The "Broken requests" examples send malformed or unsigned webhooks and
    compare the server's answer with the key.
 
 On Windows you can also double-click `run_demo.bat`. The demo page is for local use only: the
@@ -222,9 +223,11 @@ supportguard/
 │   ├── cases.py           # eval cases, background setup, plain-language answer key
 │   ├── demo.py            # backend of the demo page
 │   ├── triage.py          # pipeline: rules → SQL → retrieval → draft → validate
-│   ├── retrieval.py       # hybrid BM25 + embeddings
-│   ├── citations.py       # citation validator
-│   ├── escalation.py      # rule engine and reason codes
+│   ├── retrieval.py       # BM25 search + coverage check
+│   ├── rules.py           # reason-code rules and the final route
+│   ├── draft.py           # extractive drafter (copies cited sentences) + decline text
+│   ├── validator.py       # citation checker, independent of the drafter
+│   ├── handoff.py         # the case file for the human agent
 │   └── diagnostics.sql    # SQL diagnostic queries
 ├── data/
 │   ├── kb/orbitly_manual.md
@@ -245,12 +248,15 @@ supportguard/
 
 - **The coverage check is vocabulary-based, and tuned on the example cases.** The manual search (BM25) scores how well words match, which cannot tell "the manual covers this" from "the manual shares a few words with this". Coverage therefore also looks for question words the manual has never seen (`apple`, `iCloud`, `GraphQL`). On the 30 example tickets this holds back all 6 traps but also 4 of the 12 answerable tickets (AC-06, AC-08, AC-11, AC-12), because they use words the manual does not (`lisbon`, `unauthorized`, `resend`, `report`). The design leans toward holding back, since a human reviews anyway and a wrong draft is the worse error. A word list (`FILLER`) and two thresholds were set while looking at these cases, so the numbers will be optimistic for new tickets. The score floor (5.0) is a guess: no example case needs it, it only stops vague one-word questions such as "seats".
 
-- Synthetic KB and tickets; real-world ticket language is messier.
+- **The drafter is extractive and uses one section.** It copies up to 3 sentences from the best-matching section, so a ticket that asks two things gets an answer to one of them, and a copied sentence can be correct and still not what the customer asked. The reply is stiff on purpose: it cannot say anything the manual does not say. The citation checker is independent of the drafter, but with this drafter it cannot fail (every sentence is copied from the section it cites). Its tests use hand-written bad drafts: a made-up ID, the wrong section, an uncited sentence, an invented sentence, one changed number. It checks exact text, so a drafter that rephrases would need a different check.
+
+- **Synthetic KB and tickets; real-world ticket language is messier.** The held-out tickets were written by AI agents (one that had read this README, one given only a customer-side description of the product), with the expected outcome decided by the author before the run.
 - 34 cases is a regression suite, not a statistically robust benchmark.
-- English only (Italian support planned as a next step).
+- **English only.** The phrase lists and the manual vocabulary are English. A ticket in another language is mostly held back as `LOW_CONFIDENCE` because the manual has none of its words: a person still sees it, but the reason shown is the wrong one, and a security problem described in French is not recognised as security.
 
 ## Roadmap
 
+- [ ] Add an LLM as a second flagger: it may only ADD escalations (for example a security problem in another language), never remove one the rules found. Measure missed flags on the held-out tickets with and without it
 - [ ] Italian-language test cases
 - [ ] Prompt-injection cases (tickets that try to override instructions)
 - [ ] Dashboard of escalation reasons over time

@@ -35,12 +35,12 @@ def test_only_tickets_are_offered_as_examples_not_broken_payloads():
     assert all("subject" in c["input"] for c in cases)
 
 
-def test_every_stage_is_listed_in_order_and_unbuilt_ones_are_marked(conn):
+def test_every_stage_is_listed_in_order_and_all_are_built_for_an_answer(conn):
     status, result = run_demo(conn, SECRET, form_for("AC-01"))
     assert status == 200
     assert [s["id"] for s in result["steps"]] == STAGE_ORDER
     built = {s["id"] for s in result["steps"] if s["status"] == "done"}
-    assert built == {"receive", "classify", "history", "rules", "retrieve"}
+    assert built == {"receive", "classify", "history", "rules", "retrieve", "draft", "validate", "handoff"}
     assert result["decision"]["action"] == "answer"
 
 

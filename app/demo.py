@@ -148,5 +148,5 @@ def run_demo(
     elif any(form.get(k) != case["input"][k] for k in ("subject", "body", "customer_tier")):
         result["check"] = EDITED
     else:
-        result["check"] = compare_with_key(case, result["decision"])
+        result["check"] = compare_with_key(case, result["decision"], result.get("case_file"))
     return 200, result

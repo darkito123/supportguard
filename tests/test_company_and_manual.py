@@ -185,7 +185,7 @@ def test_an_unedited_example_is_compared_with_its_key(conn):
     form = {"case_id": "AC-01", **find_case("AC-01")["input"]}
     _, result = run_demo(conn, SECRET, form)
     assert result["check"]["available"] and result["check"]["passed"]
-    assert [i["label"] for i in result["check"]["items"]] == ["Route"]
+    assert [i["label"] for i in result["check"]["items"]] == ["Route", "Cites KB-204", 'Does not say "real-time"', 'Does not say "instantly"']
 
 
 def test_an_escalation_is_compared_on_route_and_reason_code(conn):

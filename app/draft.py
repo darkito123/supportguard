@@ -1,0 +1,68 @@
+"""Write the reply a person will review: an extractive draft, built from the manual only.
+
+"Extractive" means the drafter does not compose sentences. It copies whole sentences out of ONE
+manual section, word for word, and puts the section's ID after each of them:
+
+    The reset link is sent by email and stays valid for 60 minutes. [KB-102]
+
+Why this is the v0.1 baseline: every claim in the draft is, by construction, a claim the manual
+makes. It cannot invent a number or promise something the manual does not say. The price is a
+stiff reply that may include a sentence the customer did not need, and it can only use one
+section (a ticket that asks two things gets an answer to one; the person adds the rest).
+A language model can later replace `write_draft`; the checker in app/validator.py is what keeps
+such a drafter honest.
+
+Which sentences? Those that share the most words with the question (same word matching as the
+search), at most MAX_SENTENCES, kept in the order of the manual. If no sentence shares a word,
+the section's first sentence is used.
+
+The greeting and the closing are fixed text that makes no claim about the product or the account.
+"""
+import re
+from functools import lru_cache
+from typing import Dict, List
+
+from app.kb import load_articles
+from app.retrieval import terms
+
+MAX_SENTENCES = 3
+
+GREETING = "Hello,\n\nThanks for contacting Orbitly support. Here is what our manual says:"
+CLOSING = "Please let us know if anything here is unclear.\n\nOrbitly Support"
+
+DECLINE_TEXT = (
+    "Hello,\n\nThanks for getting in touch. This support desk only helps with questions about "
+    "using Orbitly, so we are not able to help with this request.\n\nOrbitly Support"
+)
+
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z(])")
+
+
+@lru_cache(maxsize=1)
+def section_texts() -> Dict[str, str]:
+    """{section id: the section's text, paragraphs joined by a space}."""
+    return {a["id"]: " ".join(a["paragraphs"]) for a in load_articles()["articles"]}
+
+
+def split_sentences(text: str) -> List[str]:
+    return [s.strip() for s in _SENTENCE_END.split(text) if s.strip()]
+
+
+def pick_sentences(question: str, section_text: str) -> List[str]:
+    sentences = split_sentences(section_text)
+    wanted = {stem for stem, _ in terms(question, drop_filler=True)}
+    scored = []
+    for position, sentence in enumerate(sentences):
+        overlap = len(wanted & {stem for stem, _ in terms(sentence)})
+        scored.append((overlap, position, sentence))
+    best = sorted((s for s in scored if s[0] > 0), key=lambda s: (-s[0], s[1]))[:MAX_SENTENCES]
+    if not best:
+        best = scored[:1]
+    return [sentence for _, _, sentence in sorted(best, key=lambda s: s[1])]
+
+
+def write_draft(question: str, section_id: str) -> str:
+    """The customer-facing draft for one section, every sentence followed by its citation."""
+    sentences = pick_sentences(question, section_texts()[section_id])
+    body = "\n".join(f"{sentence} [{section_id}]" for sentence in sentences)
+    return f"{GREETING}\n\n{body}\n\n{CLOSING}"

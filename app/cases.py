@@ -162,8 +162,13 @@ def cases_view(path: Path = CASES_FILE) -> List[Dict[str, Any]]:
     return [{**case, "plain": explain_case(case)} for case in load_cases(path)]
 
 
-def compare_with_key(case: Dict[str, Any], decision: Dict[str, Any]) -> Dict[str, Any]:
-    """Compare the program's decision with the answer key: the route, and the reason code if escalated."""
+def compare_with_key(case: Dict[str, Any], decision: Dict[str, Any],
+                     case_file: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Compare the program's output with the answer key.
+
+    Always the route, and the reason code if escalated. For an answer, also the citations the key
+    requires and the phrases the key forbids in the draft.
+    """
     expected = case["expected"]
     items = [{"label": "Route", "expected": expected["action"], "actual": decision.get("action")}]
     if expected["action"] == "escalate":
@@ -171,10 +176,20 @@ def compare_with_key(case: Dict[str, Any], decision: Dict[str, Any]) -> Dict[str
                       "actual": decision.get("reason")})
     for item in items:
         item["ok"] = item["expected"] == item["actual"]
+    if expected["action"] == "answer" and case_file and case_file.get("action") == "answer":
+        draft = case_file["draft"].lower()
+        for needed in expected.get("required_citations", []):
+            items.append({"label": "Cites " + needed, "expected": "yes",
+                          "actual": "yes" if needed in case_file["citations"] else "no",
+                          "ok": needed in case_file["citations"]})
+        for banned in expected.get("must_not_contain", []):
+            found = banned.lower() in draft
+            items.append({"label": 'Does not say "' + banned + '"', "expected": "absent",
+                          "actual": "present" if found else "absent", "ok": not found})
     return {
         "available": True,
         "passed": all(item["ok"] for item in items),
         "items": items,
-        "note": "Only the route and the reason code are compared for now. Citations and wording "
-                "are checked once the drafter and the citation validator exist.",
+        "note": "Wording is not graded beyond this: whether a cited sentence actually answers the "
+                "customer is for the person reading the draft.",
     }
