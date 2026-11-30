@@ -31,8 +31,9 @@ GREETING = "Hello,\n\nThanks for contacting Orbitly support. Here is what our ma
 CLOSING = "Please let us know if anything here is unclear.\n\nOrbitly Support"
 
 DECLINE_TEXT = (
-    "Hello,\n\nThanks for getting in touch. This support desk only helps with questions about "
-    "using Orbitly, so we are not able to help with this request.\n\nOrbitly Support"
+    "Hello,\n\nThanks for getting in touch. This desk helps with questions about using Orbitly, "
+    "such as schedules, calendar sync, plans and the API, and this request is about something else. "
+    "If you have a question about Orbitly itself, we are glad to help.\n\nOrbitly Support"
 )
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z(])")
@@ -66,3 +67,13 @@ def write_draft(question: str, section_id: str) -> str:
     sentences = pick_sentences(question, section_texts()[section_id])
     body = "\n".join(f"{sentence} [{section_id}]" for sentence in sentences)
     return f"{GREETING}\n\n{body}\n\n{CLOSING}"
+
+
+def customer_copy(draft: str) -> str:
+    """The draft as the customer would read it: citation markers removed, sentences in one paragraph.
+
+    The agent reviews the version WITH markers. This copy is what goes out once the agent approves.
+    """
+    start, end = draft.index(GREETING) + len(GREETING), draft.rindex(CLOSING)
+    sentences = [re.sub(r"\s*\[KB-\d+\]\s*$", "", line).strip() for line in draft[start:end].strip().splitlines()]
+    return f"{GREETING}\n\n{' '.join(sentences)}\n\n{CLOSING}"

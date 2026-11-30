@@ -244,3 +244,53 @@ def test_a_key_that_says_answer_fails_when_the_program_escalated_even_without_a_
     from app.cases import compare_with_key
     result = compare_with_key(find_case("AC-06"), {"action": "escalate", "reason": "LOW_CONFIDENCE"}, {"action": "escalate"})
     assert not result["passed"] and len(result["items"]) == 1
+
+
+# ---- customer copy, what to ask for, decline wording --------------------------------------
+
+def test_the_customer_copy_has_no_citation_markers_and_keeps_every_sentence(conn):
+    from app.draft import customer_copy
+    case = run(conn, "AC-02")["case_file"]
+    copy = case["customer_copy"]
+    assert "[KB-" not in copy and copy.startswith(GREETING) and copy.endswith(CLOSING)
+    for line in case["draft"][len(GREETING):-len(CLOSING)].strip().splitlines():
+        assert line.replace(" [KB-205]", "") in copy
+    assert case["draft"] != copy                     # the agent still sees the markers
+    assert customer_copy(good_draft()).count("[") == 0
+
+
+def test_only_an_answer_has_a_customer_copy(conn):
+    assert "customer_copy" not in run(conn, "ME-04")["case_file"]
+
+
+def test_an_escalation_says_what_to_ask_the_customer_for_and_nothing_extra(conn):
+    billing = run(conn, "ME-04")["case_file"]
+    assert billing["ask_for"] and "invoice" in billing["ask_for"][0].lower()
+    assert run(conn, "ME-01")["case_file"]["ask_for"] == []          # SECURITY: a person verifies first
+    low = run(conn, "HT-01")["case_file"]["ask_for"]
+    assert len(low) == 2 and "screenshot" in low[1]
+
+
+def test_every_reason_with_a_list_of_questions_is_a_real_reason_code():
+    from app.company import load_company, reason_by_code
+    from app.handoff import ASK_FOR
+    assert set(ASK_FOR) <= set(reason_by_code(load_company()))
+
+
+def test_the_decline_says_what_the_desk_can_help_with_and_blames_nobody():
+    assert "schedules" in DECLINE_TEXT and "glad to help" in DECLINE_TEXT
+    for bad in ("not able", "cannot", "can't", "unable", "sorry"):
+        assert bad not in DECLINE_TEXT.lower()
+
+
+def test_the_style_guide_exists_and_names_no_employer_terms():
+    from pathlib import Path
+    text = (Path(__file__).resolve().parent.parent / "docs" / "style_guide.md").read_text(encoding="utf-8").lower()
+    for term in ("mercedes", "back desk", "front desk", "n-level", "tr_00", "workshop", "vehicle"):
+        assert term not in text
+
+
+def test_the_customer_copy_reads_as_one_paragraph_between_greeting_and_closing(conn):
+    copy = run(conn, "AC-02")["case_file"]["customer_copy"]
+    body = copy[len(GREETING):-len(CLOSING)].strip()
+    assert "\n" not in body and body.count(".") >= 2

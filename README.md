@@ -229,6 +229,8 @@ supportguard/
 │   ├── validator.py       # citation checker, independent of the drafter
 │   ├── handoff.py         # the case file for the human agent
 │   └── diagnostics.sql    # SQL diagnostic queries
+├── docs/
+│   └── style_guide.md     # how replies and briefs are worded
 ├── data/
 │   ├── kb/orbitly_manual.md
 │   └── company.json       # company profile, actions, reason-code definitions
@@ -241,6 +243,8 @@ supportguard/
 ├── tests/                 # unit tests (pytest)
 └── README.md
 ```
+
+The wording rules for replies (what, what it means, what next; no blame; ask only for what is needed) are in [`docs/style_guide.md`](docs/style_guide.md).
 
 ## Limitations
 

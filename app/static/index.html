@@ -475,10 +475,20 @@ function renderCaseFile(c) {
   if (c.action === "answer") {
     wrap.appendChild(draftBox(c.draft));
     wrap.appendChild(el("div", "meta", "Citation check: " + (c.check.ok ? "passed. Every sentence is in the section it cites." : c.check.problems.join(" "))));
+    if (c.customer_copy) {
+      wrap.appendChild(el("div", "meta", "What the customer receives once you approve (citation markers removed):"));
+      wrap.appendChild(draftBox(c.customer_copy));
+    }
   } else if (c.action === "escalate") {
     const ul = el("ul");
     c.brief.forEach((line) => ul.appendChild(el("li", "", line)));
     wrap.appendChild(ul);
+    if (c.ask_for && c.ask_for.length) {
+      wrap.appendChild(el("div", "meta", "If you write back to the customer, ask only for:"));
+      const ask = el("ul");
+      c.ask_for.forEach((line) => ask.appendChild(el("li", "", line)));
+      wrap.appendChild(ask);
+    }
   } else {
     wrap.appendChild(draftBox(c.decline));
   }
