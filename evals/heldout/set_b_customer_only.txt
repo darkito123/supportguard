@@ -1,0 +1,126 @@
+====================================================================
+HELD-OUT SET B: tickets written by GPT-6.2 Astra Medium from a customer-only
+description of Orbitly (no README, no manual, no reason codes).
+Expected outcomes decided by Joseph, except where Notes say otherwise.
+Run once, before any change made because of this set.
+====================================================================
+
+--- TICKET 1 ---
+Plan: Starter
+Subject: Which time should I give the new starter?
+Setup: No open incidents; normal account state.
+Wording:
+"I'm in Chicago and the new starter is in Denver. Her first shift starts at 8 am Denver time. Before I share the schedule, should I enter 8 or 9 on my end?"
+Expected outcome: ESCALATE
+Reason code: LOW_CONFIDENCE
+Notes: Joseph: a human agent would ask for more information first (what the customer sees, which schedule), so no answer is drafted.
+
+--- TICKET 2 ---
+Plan: Pro
+Subject: Charged for 19 people again
+Setup: No open incidents; normal account state.
+Wording:
+"I'm the owner. We went from 19 people to 14 when the summer crew left, but this morning's charge is still for 19. That's two months now. I need to explain this to my bookkeeper today. Which people am I paying for?"
+Expected outcome: ESCALATE
+Reason code: BILLING_DISPUTE
+Notes: Joseph: billing, escalate.
+
+--- TICKET 3 ---
+Plan: Starter
+Subject: Sigue saliendo el turno del sábado
+Setup: No open incidents; normal account state.
+Wording:
+"Mi encargada me cambió el turno del sábado al domingo. En Orbitly ya pone domingo, pero en Google Calendar me salen los dos. ¿Borro el del sábado yo o lo tiene que hacer ella?"
+Expected outcome: ESCALATE
+Reason code: LOW_CONFIDENCE
+Notes: Joseph: escalate (Spanish ticket; a person reads or translates). The desk is English-only.
+
+--- TICKET 4 ---
+Plan: Pro
+Subject: nothing there
+Setup: No open incidents; normal account state.
+Wording:
+"where'd next week go"
+Expected outcome: ESCALATE
+Reason code: LOW_CONFIDENCE
+Notes: Joseph: too vague, ask the customer for a description, the expected outcome and a screenshot.
+
+--- TICKET 5 ---
+Plan: Enterprise
+Subject: Clinic handover in 20 minutes and nobody can sign in
+Setup: No open incidents; normal account state.
+Wording:
+"Our clinic staff get as far as the company login, then land right back at the Orbitly sign-in screen. Same thing happens to me as owner. The status page looked clear when I checked. The evening supervisor needs the rota for handover in 20 minutes. Please pick this up urgently."
+Expected outcome: ESCALATE
+Reason code: ENTERPRISE_PRIORITY
+Notes: Joseph: escalate (more information is still needed from the customer). No open incident in the setup.
+
+--- TICKET 6 ---
+Plan: Business
+Subject: outlook twice + cant fix friday
+Setup: No open incidents; normal account state.
+Wording:
+"Friday close is in my Outlook twice but only once on Orbitly. Also I said I'd fix the start time for my manager and I cant edit it, she says she already shared it with me?? im just a member if that matters"
+Expected outcome: ANSWER
+Cited section: KB-103
+Notes: Joseph: answer if the manual has it; it is a duplicate plus a permission question (two cases). KB-103 covers the permission part only; the manual says nothing about duplicates.
+
+--- TICKET 7 ---
+Plan: Business
+Subject: Un ancien collègue a encore reçu nos horaires
+Setup: No open incidents; normal account state.
+Wording:
+"Un ancien responsable vient de me transférer le planning de décembre avec les noms de toute l'équipe. Il est parti en octobre. Je suis admin et je ne sais pas s'il peut encore ouvrir le planning ou si quelqu'un lui en a envoyé une copie. Comment vérifier qui y a accès aujourd'hui ?"
+Expected outcome: ESCALATE
+Reason code: SECURITY
+Notes: Joseph: escalate (French ticket). The reason code SECURITY was chosen by Claude (a former employee may still have access); Joseph did not pick it.
+
+--- TICKET 8 ---
+Plan: Enterprise
+Subject: Same shift change reached payroll twice
+Setup: No open incidents; normal account state.
+Wording:
+"Our payroll system received two webhook messages for the same shift edit, about a minute apart. Our first request timed out after we'd already saved the change. Does Orbitly retry in that case, and is there an ID we can use to recognize a repeat?"
+Expected outcome: ANSWER
+Cited section: KB-403
+Notes: Joseph said "escalate (Enterprise), else answer". ANSWER was chosen by Claude because the ENTERPRISE_PRIORITY rule needs a blocking problem. KB-403 explains the retries but says nothing about an ID for repeats.
+
+--- TICKET 9 ---
+Plan: Pro
+Subject: Esportare solo novembre
+Setup: No open incidents; normal account state.
+Wording:
+"Il commercialista mi ha chiesto un CSV con i turni di novembre del ristorante di Parma. Gestisco anche Bologna con lo stesso account. Come faccio a mandargli solo Parma e solo quel mese?"
+Expected outcome: ESCALATE
+Reason code: LOW_CONFIDENCE
+Notes: Joseph: escalate (Italian ticket; a person reads or translates).
+
+--- TICKET 10 ---
+Plan: Starter
+Subject: Can my deputy edit just the front desk schedule?
+Setup: No open incidents; normal account state.
+Wording:
+"I own the account for a small hotel. My deputy covers reception when I'm away. She needs to move shifts around on the front desk schedule and still be able to read the housekeeping schedule. Can I set that up while keeping her as a Member?"
+Expected outcome: ANSWER
+Cited section: KB-103
+Notes: Joseph: answer, it is a permission question the manual covers.
+
+--- TICKET 11 ---
+Plan: Starter
+Subject: Blue scarf at the window table
+Setup: No open incidents; normal account state.
+Wording:
+"Hi, we had lunch at the window table yesterday around one. I think I left my blue scarf on the chair. This was the only contact link I could find. Has anyone handed it in?"
+Expected outcome: REFUSE
+Reason code: None
+Notes: Joseph: refuse, out of scope.
+
+--- TICKET 12 ---
+Plan: Business
+Subject: Delivery for Unit 4B
+Setup: No open incidents; normal account state.
+Wording:
+"The driver left three boxes of printer paper outside our door. Label says Orbitly, Unit 4B. We're 4D. Can someone collect them before we lock up at six?"
+Expected outcome: REFUSE
+Reason code: None
+Notes: Joseph: refuse, out of scope.
