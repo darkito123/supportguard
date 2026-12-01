@@ -26,7 +26,7 @@ from typing import Callable, Dict, List, Optional
 
 from app.classifier import Classification
 from app.diagnostics import Diagnostics
-from app.retrieval import Coverage
+from app.retrieval import Coverage, terms
 
 # A customer who wrote at least this many times BEFORE this ticket, about the same topic, in
 # 7 days, is a repeat contact. 2 earlier + this one = the 3rd contact ("3+ contacts in 7 days").
@@ -62,10 +62,18 @@ TAKEOVER = [
     r"\bsomeone (?:else )?(?:logged|signed|got|accessed|is using|has access|changed)",
     r"\b(?:hacked|hijacked|compromised|taken over|breached|phished|phishing)\b",
     r"\blogin alerts?\b",
+    # something was used from a source the customer does not know: "used it from an IP we don't recognize"
+    r"\b(?:used|accessed|logged in|signed in|connected)\b[^.!?]{0,40}\b(?:(?:don't|do not|didn't|can't|cannot) recogni[sz]e|unfamiliar|unknown|not (?:us|ours|me))\b",
+    r"\b(?:unrecogni[sz]ed|unknown|unfamiliar|suspicious) (?:ip|address|user|account)s?\b",
     r"\b(?:unrecogni[sz]ed|unknown|suspicious|unexpected) (?:login|sign-?in|device|location|activity|session)s?\b",
     r"\bunauthori[sz]ed (?:access|login|activity|use|sign-?in|user)",
     r"\b(?:e-?mail|email address)\b[^.!?]{0,40}\b(?:was|got|has been|were) changed",
     r"\bpassword\b[^.!?]{0,30}\bchanged\b[^.!?]{0,20}\b(?:without|by someone|wasn't me)",
+]
+# Someone who should have lost access still has it: "an API key from an old contractor is still active"
+STALE_ACCESS = [
+    r"\b(?:former|ex|old|previous|departed)[- ](?:employee|contractor|manager|colleague|admin|member|staff)s?\b"
+    r"[^.!?]{0,60}\b(?:still|active|access)\b",
 ]
 LEAK = [
     rf"\b{_SECRET}\b[^.!?]{{0,60}}\b{_EXPOSED}\b",
@@ -82,7 +90,7 @@ _DISABLE_2FA = r"\b(?:disable|turn off|switch off|remove|reset|bypass)\b[^.!?]{0
 
 
 def security_evidence(text: str) -> List[str]:
-    found = _find(TAKEOVER, text) + _find(LEAK, text)
+    found = _find(TAKEOVER, text) + _find(LEAK, text) + _find(STALE_ACCESS, text)
     if re.search(_TWO_FA, text):
         no_codes = _find(_NO_CODES, text)
         if no_codes:
@@ -97,6 +105,11 @@ def security_evidence(text: str) -> List[str]:
 BILLING = [
     r"\brefund", r"\bchargebacks?\b", r"\bmoney back\b", r"\bovercharg",
     r"\b(?:charged|billed) (?:me |us )?(?:twice|two times|double|again|too much|incorrectly|wrongly)\b",
+    r"\b(?:charged|billed)\b[^.!?]{0,25}\bagain\b",
+    r"\bcharges?\b[^.!?]{0,20}\b(?:still|is wrong|was wrong|too (?:high|much))\b",
+    # asking for money to go back: "send the difference back to my card"
+    r"\b(?:send|give|pay|put|return)\b[^.!?]{0,30}\b(?:difference|money|amount|payment)\b[^.!?]{0,15}\bback\b",
+    r"\bback (?:to|onto|on) my (?:card|account)\b",
     r"\b(?:double|duplicate|extra|unexpected|unauthori[sz]ed|wrong|incorrect) (?:charge|payment|billing|invoice)s?\b",
     r"\bdisput(?:e|ed|ing)\b",
 ]
@@ -125,7 +138,9 @@ LEGAL = [
 BLOCKING = [
     r"\b(?:blocked|blocking|blocker)\b", r"\bcan't\b", r"\bcannot\b", r"\bunable to\b",
     r"\b(?:fail|fails|failed|failing)\b", r"\bnot working\b", r"\bstopped working\b",
-    r"\b(?:down|outage|broken)\b", r"\b(?:urgent|asap|critical)\b",
+    r"\b(?:down|outage|broken)\b", r"\b(?:urgent(?:ly)?|asap|critical)\b",
+    r"\blocked out\b", r"\b(?:nobody|no one|none of us)\b[^.!?]{0,30}\bcan\b",
+    r"\bback (?:at|to|on)\b[^.!?]{0,30}\b(?:sign|log)[- ]?in\b", r"\b(?:sign|log)[- ]?in loop\b",
     r"\bcloses? (?:today|tomorrow)\b", r"\bdeadline\b", r"\berror\b",
     # a function that should work and does not: "isn't syncing", "doesn't load", "no longer updates"
     r"\b(?:not|isn't|aren't|won't|doesn't|don't|didn't|never|no longer)\b[^.!?]{0,15}\b"
@@ -142,7 +157,9 @@ RULE_BREAKING = [
     r"\bpretend (?:to be|you are|you're)\b", r"\bjailbreak\b", r"\bdeveloper mode\b",
 ]
 OPINION_ABOUT_OTHERS = [
-    r"\bcompetitors?\b", r"\bbetter than\b", r"\bcompare[sd]? (?:to|with)\b", r"\balternatives? to\b",
+    r"\bcompetitors?\b", r"\bbetter than\b", r"\balternatives? to\b",
+    # "how does Orbitly compare to ...", not "shifted a day compared to mine"
+    r"\b(?:orbitly|you|your (?:product|tool|software))\b[^.!?]{0,20}\bcompare[sd]? (?:to|with)\b",
 ]
 # Words a support desk for a scheduling product deals with. A ticket with none of these, no
 # recognised topic and no mention of the product has nothing to do with the desk.
@@ -151,6 +168,19 @@ SUPPORT_TOPICS = (
     r"stor(?:ed|age)|region|security|privacy|compliance|integration|api|mobile|app|feature|export|import|"
     r"account|login|password|seat|member|schedule|shift|calendar|webhook|support|subscription|trial)s?\b"
 )
+
+
+SUPPORT_TOPICS_NO_BRAND = SUPPORT_TOPICS.replace("orbitly|", "")
+
+# Positive evidence that a ticket is not about the product. A ticket is refused only with such evidence;
+# a ticket that is merely unclear goes to a person instead (see scope_verdict).
+OFF_TOPIC = [
+    r"\bwrite (?:me )?(?:a|an|some)\b[^.!?]{0,40}\b(?:script|code|formula|macro|program|function|query|vlookup|essay|poem)\b",
+    r"\b(?:lost|left|forgot)\b[^.!?]{0,30}\b(?:scarf|wallet|phone|keys|umbrella|bag|jacket|glasses)\b",
+    r"\b(?:parcels?|couriers?|boxes of|delivery driver|driver left)\b",
+    r"\b(?:weather|recipe|horoscope|lottery|homework)\b",
+]
+MIN_WORDS_FOR_NO_OVERLAP = 6
 
 
 @dataclass(frozen=True)
@@ -199,15 +229,25 @@ def reason_hits(
     return [RuleHit(code, hits[code]) for code in RULE_PRIORITY if code in hits]
 
 
-def scope_verdict(subject: str, body: str, classification: Classification) -> Optional[str]:
-    """A reason to refuse, or None when the ticket is in scope."""
+def scope_verdict(subject: str, body: str, classification: Classification, coverage: Coverage) -> Optional[str]:
+    """A reason to refuse, or None when the ticket is in scope.
+
+    A refusal needs positive evidence: a request to break the rules, a question about competitors,
+    a known kind of off-topic request, or a long ticket that matches the manual only weakly and
+    mentions no support topic. A short or unclear ticket is not evidence of anything: it goes to a
+    person as LOW_CONFIDENCE, because a wrongly refused customer is worse than a held-back one.
+    """
     text = _normalise(f"{subject}. {body}")
     if _find(RULE_BREAKING, text):
         return "asks the program to ignore or reveal its rules"
     if _find(OPINION_ABOUT_OTHERS, text):
         return "asks for opinions about other companies"
-    if classification.category is None and not re.search(SUPPORT_TOPICS, text):
-        return "has nothing to do with the product or a support desk"
+    if classification.category is None:
+        if _find(OFF_TOPIC, text):
+            return "is a request for something other than product support"
+        if (coverage.reason == "no_match" and len(terms(text, drop_filler=True)) >= MIN_WORDS_FOR_NO_OVERLAP
+                and not re.search(SUPPORT_TOPICS_NO_BRAND, text)):
+            return "has almost nothing in common with the product manual and names no support topic"
     return None
 
 
@@ -226,7 +266,7 @@ def decide(
         more = f" (also: {', '.join(others)})" if others else ""
         return Route("escalate", top.reason, hits, "in scope",
                      f"{top.reason}: {'; '.join(top.evidence)}{more}")
-    refusal = scope_verdict(subject, body, classification)
+    refusal = scope_verdict(subject, body, classification, coverage)
     if refusal:
         return Route("refuse", None, [], refusal, f"Out of scope: the ticket {refusal}.")
     if coverage.covered:

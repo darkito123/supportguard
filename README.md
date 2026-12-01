@@ -174,16 +174,32 @@ Every case runs in a fresh in-memory database with its own background state, thr
 
 ### Results
 
-*Fill in from `evals/report.md` after each run. Do not publish numbers you haven't produced.*
+Numbers produced by `evals/run_evals.py`. The full reports are in `evals/results/`; the ticket files are in `evals/heldout/`.
 
-| Version | Model | Action acc. | Citation prec. | Hallucination | Esc. recall | Esc. precision |
-|---|---|---|---|---|---|---|
-| v0.1 (baseline) | — | — | — | — | — | — |
-| v1.0 | — | — | — | — | — | — |
+| Version | Examples (34, seen while building) | Held-out A (10) | Held-out B (12) | Wrongly refused | Wrong draft sent to a customer |
+|---|---|---|---|---|---|
+| **v0.1**, first run, before any fix | 30 pass | **5 pass** | **4 pass** | 2 (A-04, B-04) | 0 |
+| **v0.2**, after round 1 of fixes | 31 pass | 8 pass | 8 pass | 0 | 0 |
+
+- **Held-out A** was written by an AI agent that had read this README. **Held-out B** was written by a different model from a customer-only description of Orbitly, with the author's own expected outcomes written before the run (two outcomes, B-07 and B-08, were chosen by Claude and are marked in the file).
+- **v0.1 is the honest number.** It was the first run on tickets nobody had tuned against. **v0.2 was tuned on the same 22 tickets**, so its improvement is an upper bound: the two sets are not held-out any more. A fresh set of tickets is the next real test.
+- "Wrong draft sent to a customer" is 0 because no ticket is ever sent automatically. What the metric checks is that no wrong or invented draft was produced for the agent (hallucination: 0 of 19 on the examples, 0 of 3 in each held-out set).
+- What is still wrong in v0.2: 5 answerable tickets are held back. For 4 of them the right section is the top search result, so the agent still gets it in the brief; for B-08 it is only third (KB-402 outranks KB-403). One non-English ticket (B-07) is held back as `LOW_CONFIDENCE` instead of `SECURITY`. Across the 6 answerable held-out tickets, the right section is first in 5 and third in 1.
 
 ### What I changed between versions
 
-*Short log of each change and its measured effect, e.g. "Added BM25 to hybrid retrieval → citation recall +X pts on 12 cases."*
+**v0.1 → v0.2** (after the first held-out run; each change is general and has tests, with near-miss phrases that must stay quiet):
+
+| Problem found | Change | Effect on the 22 tickets |
+|---|---|---|
+| Two real support tickets were refused as "not support" (A-04, B-04): a ticket that matched no topic word was refused | A refusal now needs positive evidence: a rule-breaking request, a question about competitors, a known kind of off-topic request (a script to write, a lost item, a parcel), or a long ticket that barely matches the manual. Unclear tickets go to a person | 2 wrong refusals → 0. The parcel ticket (B-12) is refused, as the key says |
+| "compared to mine" in a time zone question was read as a question about competitors | The competitor pattern needs the product named | A-04 no longer refused |
+| Refund and wrong-charge wording was missed (A-01, B-02): "send the difference back to my card", "this morning's charge is still for 19" | More billing phrasings | 2 tickets now `BILLING_DISPUTE` |
+| Misuse of a key from an unknown source, and former staff who keep access, were missed (A-03) | New security phrasings | A-03 now `SECURITY` |
+| An Enterprise login loop was not seen as blocking (B-05): "urgently", "land right back at the sign-in screen" | More blocking phrasings | B-05 now `ENTERPRISE_PRIORITY` |
+| Customer words for manual concepts held answers back (A-02) | Small synonym and filler lists (`bump`, `dump`, `resend`, `deputy`, `guys`, `quick`) | A-02 answered; AC-11 answered |
+
+Not fixed, on purpose: a ticket in another language, a ticket that asks two things, and answerable tickets whose wording the manual does not share. These are what the planned LLM stage is for.
 
 ## Knowledge base
 
@@ -259,9 +275,9 @@ The wording rules for replies (what, what it means, what next; no blame; ask onl
 
 ## Limitations
 
-- **The rules are phrase patterns, written by someone who had seen the example cases.** Each rule implements one reason-code definition (`data/company.json`), and the phrase lists come from those definitions and general support knowledge, not from copying case sentences. Even so, on the 30 example tickets all 9 must-escalate, all 6 trap and all 3 off-topic tickets are routed as the key says, which says little about tickets written in different words. The real test is tickets written afterwards and never used to adjust the rules; their results go in the table below, whatever they show. Keyword rules also miss misspellings and indirect wording (for example a security problem described without any of the listed phrases), and they can fire on innocent text. The tests include near misses for exactly that. One such gap was found by a ticket the author wrote after the first version (an Enterprise customer whose calendar "is not syncing" was not recognised as blocked, because the list only had words like "fails" and "error"). It was fixed in a general way, so that ticket no longer counts as untouched.
+- **The rules are phrase patterns, written by someone who had seen the example cases.** Each rule implements one reason-code definition (`data/company.json`), and the phrase lists come from those definitions and general support knowledge, not from copying case sentences. Even so, on the 30 example tickets all 9 must-escalate, all 6 trap and all 3 off-topic tickets are routed as the key says, which says little about tickets written in different words. The real test is tickets written afterwards and never used to adjust the rules; their results go in the table below, whatever they show. The first such test was two sets of 22 tickets (see Results): 9 passed, so the rules were revised, and those 22 tickets are no longer untouched. Keyword rules also miss misspellings and indirect wording (for example a security problem described without any of the listed phrases), and they can fire on innocent text. The tests include near misses for exactly that. One such gap was found by a ticket the author wrote after the first version (an Enterprise customer whose calendar "is not syncing" was not recognised as blocked, because the list only had words like "fails" and "error"). It was fixed in a general way, so that ticket no longer counts as untouched.
 
-- **The coverage check is vocabulary-based, and tuned on the example cases.** The manual search (BM25) scores how well words match, which cannot tell "the manual covers this" from "the manual shares a few words with this". Coverage therefore also looks for question words the manual has never seen (`apple`, `iCloud`, `GraphQL`). On the 30 example tickets this holds back all 6 traps but also 4 of the 12 answerable tickets (AC-06, AC-08, AC-11, AC-12), because they use words the manual does not (`lisbon`, `unauthorized`, `resend`, `report`). The design leans toward holding back, since a human reviews anyway and a wrong draft is the worse error. A word list (`FILLER`) and two thresholds were set while looking at these cases, so the numbers will be optimistic for new tickets. The score floor (5.0) is a guess: no example case needs it, it only stops vague one-word questions such as "seats".
+- **The coverage check is vocabulary-based, and tuned on the example cases.** The manual search (BM25) scores how well words match, which cannot tell "the manual covers this" from "the manual shares a few words with this". Coverage therefore also looks for question words the manual has never seen (`apple`, `iCloud`, `GraphQL`). On the 30 example tickets this holds back all 6 traps but also 3 of the 12 answerable tickets (AC-06, AC-08, AC-12), because they use words the manual does not (`lisbon`, `unauthorized`, `report`). On the held-out tickets it held back 5 of 6 answerable ones (customer words such as `deputy`, `front desk`, `migrating`, `historical`). A small synonym list (`bump`, `dump`, `resend`, `deputy`) fixed some of them, but it was written after seeing those tickets, and it cannot be the real fix: only a model that understands the ticket can tell a customer's own nouns from a feature the manual lacks. Also, search ranked the wrong section first for one held-out ticket (KB-402 over KB-403 for a webhook retry question, because both mention retries). The design leans toward holding back, since a human reviews anyway and a wrong draft is the worse error. A word list (`FILLER`) and two thresholds were set while looking at these cases, so the numbers will be optimistic for new tickets. The score floor (5.0) is a guess: no example case needs it, it only stops vague one-word questions such as "seats".
 
 - **The drafter is extractive and uses one section.** It copies up to 3 sentences from the best-matching section, so a ticket that asks two things gets an answer to one of them, and a copied sentence can be correct and still not what the customer asked. The reply is stiff on purpose: it cannot say anything the manual does not say. The citation checker is independent of the drafter, but with this drafter it cannot fail (every sentence is copied from the section it cites). Its tests use hand-written bad drafts: a made-up ID, the wrong section, an uncited sentence, an invented sentence, one changed number. It checks exact text, so a drafter that rephrases would need a different check.
 

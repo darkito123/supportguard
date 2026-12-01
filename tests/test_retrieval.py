@@ -169,8 +169,8 @@ def test_most_answerable_tickets_are_kept_and_the_known_misses_are_pinned():
     verdicts = _verdicts()
     answerable = [c["id"] for c in ticket_cases() if c["category"] == "answer_cited"]
     held = sorted(i for i in answerable if not verdicts[i].covered)
-    assert held == ["AC-06", "AC-08", "AC-11", "AC-12"]  # vocabulary gaps: lisbon, unauthorized, resend, report
-    assert len(answerable) - len(held) == 8
+    assert held == ["AC-06", "AC-08", "AC-12"]  # vocabulary gaps: lisbon, unauthorized, report (AC-11 resend became a synonym)
+    assert len(answerable) - len(held) == 9
 
 
 def test_answerable_tickets_find_the_section_that_the_key_names():

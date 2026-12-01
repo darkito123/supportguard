@@ -217,7 +217,7 @@ def test_every_example_routed_to_answer_has_its_required_citations_and_none_of_i
             assert needed in result["case_file"]["citations"], c["id"]
         for banned in c["expected"].get("must_not_contain", []):
             assert banned.lower() not in draft, c["id"]
-    assert answered == 8
+    assert answered == 9
 
 
 # ---- the answer-key box on the page now grades the draft too ---------------------------

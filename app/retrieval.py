@@ -58,7 +58,11 @@ thanks thank hello hi hey sorry able like use used using see seems seem take tak
 made new old good bad better best first last next many much lot lots thing things something
 anything someone anyone nobody everyone team
 question questions ask asking employee employees staff people everybody colleague
+quick quickly guys folks workspace
 """.split())
+
+# Customer words for something the manual names differently. Applied to the ticket's words only.
+SYNONYMS = {"bump": "change", "dump": "export", "resend": "retry", "deputy": "admin"}
 
 
 def _stem(word: str) -> str:
@@ -81,6 +85,7 @@ def terms(text: str, drop_filler: bool = False) -> List[Tuple[str, str]]:
     text = re.sub(r"'[a-z]+", "", text.lower().replace("’", "'"))
     out = []
     for word in re.findall(r"[a-z0-9]+", text):
+        word = SYNONYMS.get(word, word)
         stem = _stem(word)
         if word in STOPWORDS or (drop_filler and stem in FILLER_STEMS):
             continue

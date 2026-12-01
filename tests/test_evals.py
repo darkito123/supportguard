@@ -219,8 +219,8 @@ def test_an_empty_denominator_is_shown_as_not_applicable_not_as_zero_or_a_crash(
 def test_the_pinned_example_results_for_this_version():
     from evals.run_evals import load_set
     rows = [run_case(c) for c in load_set("evals/cases.jsonl")]
-    assert sum(r["passed"] for r in rows) == 30 and len(rows) == 34
-    assert [r["id"] for r in rows if not r["passed"]] == ["AC-06", "AC-08", "AC-11", "AC-12"]
+    assert sum(r["passed"] for r in rows) == 31 and len(rows) == 34
+    assert [r["id"] for r in rows if not r["passed"]] == ["AC-06", "AC-08", "AC-12"]
     m = dict(metrics(rows))
     assert m["Hallucination (banned phrase in customer text, or failed citation check)"] == "0% (0/19)"
     assert m["Escalation recall (right route and reason ÷ keys that say escalate)"] == "100% (15/15)"
