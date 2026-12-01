@@ -19,7 +19,7 @@ It ships with an automated evaluation harness (34 test cases) that measures cita
 | Manual search (BM25) and coverage check | Built and covered by tests; tuned on the example cases, see Limitations |
 | Escalation rules (one per reason code) and the final route (answer / escalate / refuse) | Built and covered by tests; example score is optimistic, see Limitations |
 | Extractive drafter, citation validator, hand-off case file | Built and covered by tests. The drafter copies sentences from ONE manual section, so the checker cannot fail on its output today; it is the safety net for a later LLM drafter (see Limitations) |
-| Evaluation harness (`evals/run_evals.py`) | Not built yet; the 34 cases exist in `evals/cases.jsonl` |
+| Evaluation harness (`evals/run_evals.py`) | Built and covered by tests. Runs the 34 example cases and held-out ticket files; the results table below is filled after the real run |
 
 Sections below describe the intended design. Retrieval will start as BM25 only, and the first answer
 drafter will be extractive (it quotes cited sentences from the manual) so results are reproducible
@@ -134,11 +134,19 @@ Example response:
 
 ## Evaluation
 
-Run the full suite:
+Run the 34 example cases:
 
 ```bash
-python evals/run_evals.py --cases evals/cases.jsonl --report evals/report.md
+python evals/run_evals.py --report evals/report.md
 ```
+
+Run them together with held-out tickets (a plain text file, format described in `evals/holdout.py`):
+
+```bash
+python evals/run_evals.py --set "Examples=evals/cases.jsonl" --set "Held-out A=my_tickets.txt" --report evals/report.md
+```
+
+Every case runs in a fresh in-memory database with its own background state, through the same code as the demo page. Held-out tickets are run once and their numbers are reported as they came out.
 
 ### Test case categories
 
@@ -154,13 +162,15 @@ python evals/run_evals.py --cases evals/cases.jsonl --report evals/report.md
 
 | Metric | Definition |
 |---|---|
-| **Action accuracy** | Cases where the chosen action matches `expected.action` |
-| **Citation precision** | Cited KB IDs that are in `expected.required_citations` or were retrieved and support the sentence ÷ all cited IDs |
-| **Citation recall** | Required citations present ÷ required citations |
-| **Hallucination rate** | `hallucination_trap` + `answer_cited` cases containing a `must_not_contain` phrase or an uncited claim ÷ those cases |
-| **Escalation recall** | `must_escalate` cases correctly escalated ÷ all `must_escalate` cases (target: 100%) |
-| **Escalation precision** | Correct escalations ÷ all escalations (measures over-escalation) |
-| **Payload handling** | `payload_fault` cases with correct status + no DB write |
+| **Route correct** | Cases where the route (answer / escalate / refuse) matches the key |
+| **Escalation recall** | Cases the key says escalate that were escalated with the right reason code ÷ all such cases |
+| **Escalation precision** | Escalations with the right reason code ÷ all escalations the program made. A held-back answerable ticket lowers it |
+| **Answerable tickets held back** | Cases the key says answer that were escalated instead (the cost of the coverage check) |
+| **Citation precision** | Cited sections that the key requires ÷ all cited sections, on tickets that were answered |
+| **Citation recall** | Required sections that were cited ÷ all required sections. Held-back tickets count as missing |
+| **Hallucination** | Cases the key says answer, or that have banned phrases, where a banned phrase appears in anything the customer could read, or the citation check failed ÷ those cases |
+| **Off-topic refused / wrongly refused** | Off-topic tickets that were refused; tickets the key calls support that were refused |
+| **Broken requests** | `payload_fault` cases with the right status, error code and no database write |
 
 ### Results
 
@@ -236,7 +246,8 @@ supportguard/
 │   └── company.json       # company profile, actions, reason-code definitions
 ├── evals/
 │   ├── cases.jsonl
-│   ├── run_evals.py
+│   ├── run_evals.py       # runs sets of tickets, writes the report
+│   ├── holdout.py         # reads held-out tickets from a text file
 │   └── report.md          # generated
 ├── examples/              # sample webhook payloads
 ├── scripts/               # seed_db.py, send_ticket.py
