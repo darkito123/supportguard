@@ -139,6 +139,16 @@
       "why": "Saying \"a person will answer this\" is better than inventing a plausible answer. This is the rule that prevents made-up replies."
     }
   ],
+  "escalation_paths": {
+    "SECURITY": {"team": "Security desk", "first_reply": "same day"},
+    "LEGAL_PRIVACY": {"team": "Legal and privacy team", "first_reply": "two working days"},
+    "DATA_LOSS": {"team": "Platform engineering on-call", "first_reply": "same day"},
+    "BILLING_DISPUTE": {"team": "Billing team", "first_reply": "two working days"},
+    "OUTAGE": {"team": "Incident manager on duty", "first_reply": "as the incident is updated"},
+    "ENTERPRISE_PRIORITY": {"team": "Enterprise support lead", "first_reply": "same day"},
+    "REPEAT_CONTACT": {"team": "Senior support agent", "first_reply": "next working day"},
+    "LOW_CONFIDENCE": {"team": "Support agent on duty", "first_reply": "next working day"}
+  },
   "door_errors": [
     {
       "error_code": "INVALID_JSON",

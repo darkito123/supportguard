@@ -9,7 +9,9 @@ Tools:
   search_manual   rank manual sections for a question, with the coverage verdict
   get_section     one section's full text and its governance data (owner, audience, review date)
   check_freshness the knowledge linter's findings (overdue reviews, missing data, vague text)
-  triage_ticket   run the full triage on one ticket and return the case file (no customer history)
+  triage_ticket   run the full triage on one ticket and return the case file (no customer history);
+                  for an "answer" it also returns the context pack the AI may write from
+  verify_reply    check the reply the AI wrote: grounded in the allowed sections, or not (see app/model_stage.py)
 
 Everything the tools return is computed by the same code the rest of the repository uses. Nothing is
 changed by any tool: this server is read-only, and `triage_ticket` works on a throw-away in-memory
@@ -19,18 +21,20 @@ Run it:  python -m app.mcp_server
 """
 import json
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional, TextIO
 
 from app.api import receive_and_triage
+from app.company import load_company
 from app.db import connect, init_db
 from app.governance import lint, load_metadata
 from app.kb import load_articles
+from app.model_stage import assemble_reply, build_context_pack, check_reply_body
 from app.retrieval import default_index
 from app.security import sign
 
 SERVER_NAME = "supportguard"
-SERVER_VERSION = "0.2.0"
+SERVER_VERSION = "0.3.0"
 DEFAULT_PROTOCOL = "2024-11-05"
 _INTERNAL_SECRET = "mcp-internal"      # signs the ticket on the way into the in-process door
 
@@ -62,12 +66,34 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "triage_ticket",
         "description": "Triage one support ticket and return the case file for the human agent: a cited draft, or a "
-                       "brief with a reason code, or a suggested decline. Does not know the customer's history.",
+                       "brief with a reason code, or a suggested decline. Does not know the customer's history. "
+                       "When the route is 'answer' it also returns a context_pack: the manual sections you may use, "
+                       "the first draft and your instructions. Write the final reply from the pack, then call "
+                       "verify_reply before showing it to anyone.",
         "inputSchema": {"type": "object", "properties": {
             "subject": {"type": "string"},
             "body": {"type": "string"},
-            "plan": {"type": "string", "description": "Customer plan: starter, pro or enterprise (default pro)"}},
+            "plan": {"type": "string", "description": "Customer plan: starter, pro or enterprise (default pro)"},
+            "open_incident": {"type": "string", "description": "Optional: a component with an open incident, "
+                                                               "for example calendar-sync"}},
             "required": ["subject", "body"]},
+    },
+    {
+        "name": "verify_reply",
+        "description": "Check the reply you wrote for a ticket. Pass the same ticket, your reply_body (sentences, one "
+                       "per line, each ending with [KB-xxx], no greeting or closing) and your risk verdict. Returns "
+                       "whether the reply is grounded in the allowed sections, the problems if not, and the final "
+                       "draft with the standard greeting and closing. A 'suspicious' verdict turns the ticket into an "
+                       "escalation. Nothing is sent: a person reviews every reply.",
+        "inputSchema": {"type": "object", "properties": {
+            "subject": {"type": "string"},
+            "body": {"type": "string"},
+            "reply_body": {"type": "string", "description": "Your reply: one sentence per line, each ending with [KB-xxx]"},
+            "risk": {"type": "string", "description": "none or suspicious (default none)"},
+            "risk_reason": {"type": "string", "description": "Why the ticket looks suspicious"},
+            "plan": {"type": "string"},
+            "open_incident": {"type": "string"}},
+            "required": ["subject", "body", "reply_body"]},
     },
 ]
 
@@ -119,24 +145,70 @@ def check_freshness(today: Optional[str] = None) -> Dict[str, Any]:
                          for f in findings]}
 
 
-def triage_ticket(subject: str, body: str, plan: str = "pro") -> Dict[str, Any]:
+def _run_triage(subject: str, body: str, plan: str, open_incident: Optional[str]) -> Dict[str, Any]:
+    components = {c["id"] for c in load_company()["components"]}
+    if open_incident and open_incident not in components:
+        raise ToolError(f"unknown component {open_incident!r}; use one of: {', '.join(sorted(components))}")
     event = {"event_id": "mcp-1", "ticket": {"subject": subject, "body": body, "customer_tier": plan,
                                               "channel": "chat"}}
     raw = json.dumps(event).encode("utf-8")
     conn = connect(":memory:")
     try:
         init_db(conn)
+        if open_incident:
+            conn.execute("INSERT INTO incidents (component, status, opened_at) VALUES (?, 'open', ?)",
+                         (open_incident, datetime.now(timezone.utc).isoformat(timespec="seconds")))
+            conn.commit()
         status, result = receive_and_triage(raw, sign(_INTERNAL_SECRET, raw), conn, _INTERNAL_SECRET)
     finally:
         conn.close()
     if status not in (200, 201) or "case_file" not in result:
         raise ToolError(result.get("message", "the ticket was rejected") if isinstance(result, dict) else "rejected")
-    return {"action": result["action"], "reason": result["reason"], "headline": result["headline"],
-            "case_file": result["case_file"]}
+    return result
 
 
-_DISPATCH = {"search_manual": search_manual, "get_section": get_section,
-             "check_freshness": check_freshness, "triage_ticket": triage_ticket}
+def triage_ticket(subject: str, body: str, plan: str = "pro", open_incident: Optional[str] = None) -> Dict[str, Any]:
+    result = _run_triage(subject, body, plan, open_incident)
+    out = {"action": result["action"], "reason": result["reason"], "headline": result["headline"],
+           "case_file": result["case_file"]}
+    if result["action"] == "answer":
+        case = result["case_file"]
+        out["context_pack"] = build_context_pack(
+            subject=subject, body=body, plan=case["history"]["plan on account"], action=result["action"],
+            reason=result["reason"], open_incidents=case["history"]["open incidents"], first_draft=case["draft"])
+    return out
+
+
+def verify_reply(subject: str, body: str, reply_body: str, risk: str = "none", risk_reason: str = "",
+                 plan: str = "pro", open_incident: Optional[str] = None) -> Dict[str, Any]:
+    """The guard for a reply written by the AI assistant. Same rules as app/model_stage.py."""
+    if risk not in ("none", "suspicious"):
+        raise ToolError("risk must be 'none' or 'suspicious'")
+    result = _run_triage(subject, body, plan, open_incident)
+    if result["action"] != "answer":
+        return {"ok": False, "decision": result["action"], "reason": result["reason"],
+                "problems": [f"This ticket is routed to a person ({result['action']}, {result['reason'] or 'out of scope'}). "
+                             "No customer reply may be written for it."]}
+    if risk == "suspicious":
+        return {"ok": False, "decision": "escalate", "reason": "LOW_CONFIDENCE",
+                "problems": ["Your risk check flagged this ticket: " + (risk_reason.strip() or "no reason given")
+                             + ". No draft is offered; a person decides."]}
+    case = result["case_file"]
+    pack = build_context_pack(subject=subject, body=body, plan=case["history"]["plan on account"],
+                              action="answer", reason=None, open_incidents=case["history"]["open incidents"],
+                              first_draft=case["draft"])
+    check = check_reply_body(reply_body, {s["id"]: s["text"] for s in pack["sections"]})
+    if not check.ok:
+        return {"ok": False, "decision": "answer", "reason": None, "problems": check.problems,
+                "allowed_sections": [s["id"] for s in pack["sections"]],
+                "first_draft_still_valid": case["draft"]}
+    return {"ok": True, "decision": "answer", "reason": None, "problems": [], "sections_cited": check.citations,
+            "final_draft": assemble_reply(check.lines),
+            "note": "Grounding check passed. This check is weaker than the verbatim one: a person must still read it."}
+
+
+_DISPATCH = {"search_manual": search_manual, "get_section": get_section, "check_freshness": check_freshness,
+             "triage_ticket": triage_ticket, "verify_reply": verify_reply}
 
 
 # ---- the protocol ----

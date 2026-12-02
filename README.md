@@ -6,7 +6,7 @@ SupportGuard sits in front of the support agent. It reads each ticket first, che
 
 It ships with an evaluation harness (34 example tickets plus held-out ticket files) that measures routing, citation precision and hallucination, so the guardrails are tested, not assumed. The first run on tickets nobody had tuned against passed only 9 of 22, and that result is kept in the repository next to the fixes it led to (see [Evaluation](#evaluation)).
 
-> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 322 tests. It also runs as an MCP server, so an AI assistant can search the manual, read sections, check freshness and triage a ticket (see [Use it from an AI assistant](#use-it-from-an-ai-assistant-mcp)). The language-model stage and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
+> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 358 tests. It also runs as an MCP server, so an AI assistant can search the manual, read sections, check freshness and triage a ticket (see [Use it from an AI assistant](#use-it-from-an-ai-assistant-mcp)). The language-model stage and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
 
 > All data in this repository is synthetic. The product ("Orbitly", a fictional B2B shift-scheduling SaaS), its customers and its tickets are invented. No employer data, tickets, prompts or code were used.
 
@@ -68,7 +68,7 @@ pip install -r requirements.txt
 python scripts/seed_db.py                             # synthetic customers, history, incidents
 export WEBHOOK_SECRET=demo-secret                     # Windows: set WEBHOOK_SECRET=demo-secret
 uvicorn app.main:app
-python -m pytest                                      # 322 tests
+python -m pytest                                      # 358 tests
 ```
 
 Then open **http://localhost:8000**. On Windows you can double-click `run_demo.bat` instead. The page has three tabs:
@@ -97,9 +97,13 @@ curl -i -X POST http://localhost:8000/webhooks/tickets -H "Content-Type: applica
   -d @examples/ticket_calendar_sync.json
 ```
 
+## The model stage: an AI writes the reply, SupportGuard controls it
+
+The core has no language model. The model stage adds one behind a guard: it receives a prepared **context pack** (the ticket, the plan, open incidents, the manual sections it may use, the first draft and the escalation path), may write the reply in its own words, and may flag the ticket as suspicious. It runs only after the rules and the search have said "answer", so it can only turn an answer into an escalation, never the reverse. Its reply must pass a **grounding check**: every sentence cited, every cited section allowed, every number and plan name found in the section it cites. A rejected reply is replaced by the first draft, and the trace says so. The check is weaker than the word-for-word citation check, and the model stage is tested with fake models only (no real model was connected). Details and limits: [docs/model_stage.md](docs/model_stage.md).
+
 ## Use it from an AI assistant (MCP)
 
-SupportGuard can also run as an MCP server (Model Context Protocol, a standard way for an AI application to use outside tools). An assistant such as Claude Desktop can then use four read-only tools: `search_manual`, `get_section`, `check_freshness` and `triage_ticket`. Setup, the tools and their limits are in [docs/mcp.md](docs/mcp.md).
+SupportGuard can also run as an MCP server (Model Context Protocol, a standard way for an AI application to use outside tools). An assistant such as Claude Desktop can then use five tools: `search_manual`, `get_section`, `check_freshness`, `triage_ticket` (which also returns the context pack for an answer) and `verify_reply` (which checks the reply the assistant wrote). Nothing is changed or sent by any of them. Setup, the tools and their limits are in [docs/mcp.md](docs/mcp.md).
 
 It was checked by connecting it to Claude Desktop and running three requests: a search, a triage of a security ticket (escalated, no answer drafted) and a freshness check.
 
@@ -229,16 +233,18 @@ supportguard/
 │   ├── handoff.py         # builds the case file
 │   ├── governance.py      # knowledge linter (see docs/knowledge_standard.md)
 │   ├── mcp_server.py      # the manual and the triage as tools for AI assistants (see docs/mcp.md)
+│   ├── model_stage.py     # context pack, model interface, grounding check (see docs/model_stage.md)
 │   ├── triage.py          # the pipeline, stage by stage
 │   ├── company.py, cases.py, demo.py, static/   # demo page and its backend
 ├── data/
 │   ├── kb/orbitly_manual.md     # the synthetic manual (the only source for replies)
 │   ├── kb/metadata.json         # owner, audience, sensitivity, review dates per section
-│   └── company.json             # company profile, actions, reason-code definitions
+│   └── company.json             # company profile, actions, reason-code definitions, escalation paths
 ├── docs/
 │   ├── how_it_works.md    # plain-language walkthrough
 │   ├── glossary.md        # the terms in plain English, with where each appears
 │   ├── mcp.md             # connecting an AI assistant to SupportGuard: tools, setup, limits
+│   ├── model_stage.md     # the AI reply stage: what the model may do, the grounding check, limits
 │   ├── knowledge_standard.md  # structure, metadata, template and review rules for the manual
 │   ├── contributor_guide.md   # how a non-technical contributor adds or fixes a section; champion checklist
 │   ├── templates/section_template.md
@@ -248,8 +254,8 @@ supportguard/
 │   ├── heldout/           # ticket files written by other agents, run before any fix
 │   ├── results/           # reports of those runs, kept as they came out
 │   ├── holdout.py, run_evals.py
-├── examples/, scripts/    # sample payload; seed_db, send_ticket, coverage tools
-└── tests/                 # 322 tests (pytest)
+├── examples/, scripts/    # sample payload; seed_db, send_ticket, coverage tools, model_demo (offline demo of the model stage)
+└── tests/                 # 358 tests (pytest)
 ```
 
 ## Limitations
@@ -260,13 +266,15 @@ supportguard/
 
 - **The drafter is extractive and uses one section.** It copies up to 3 sentences from the best-matching section, so a ticket that asks two things gets an answer to one of them, and a copied sentence can be correct and still not what the customer asked. The reply is stiff on purpose: it cannot say anything the manual does not say. The citation checker is independent of the drafter, but with this drafter it cannot fail (every sentence is copied from the section it cites). Its tests use hand-written bad drafts: a made-up ID, the wrong section, an uncited sentence, an invented sentence, one changed number. It checks exact text, so a drafter that rephrases would need a different check.
 
+- **The model stage is verified with stand-in models only.** The guard (grounding check, fall-back, never loosening a route) is tested, but no real language model was connected to the `model=` path, and the numbers in this README do not include it. The grounding check is lexical: it rejects invented numbers, plan names, sections and off-topic sentences, but a wrong claim made with the section's own words ("can" turned into "cannot") passes. A person reads every reply.
+
 - **Synthetic KB and tickets; real-world ticket language is messier.** The held-out tickets were written by AI agents (one that had read this README, one given only a customer-side description of the product), with the expected outcome decided by the author before the run.
 - 34 cases is a regression suite, not a statistically robust benchmark.
 - **English only.** The phrase lists and the manual vocabulary are English. A ticket in another language is mostly held back as `LOW_CONFIDENCE` because the manual has none of its words: a person still sees it, but the reason shown is the wrong one, and a security problem described in French is not recognised as security.
 
 ## Roadmap
 
-Built (MVP): webhook door, SQL diagnostics, rules, BM25 search with coverage check, extractive drafter, citation validator, case file with prepared messages, knowledge linter, MCP server (read-only tools), evaluation harness, demo page.
+Built (MVP): webhook door, SQL diagnostics, rules, BM25 search with coverage check, extractive drafter, citation validator, case file with prepared messages, knowledge linter, MCP server (tools for AI assistants), model stage with grounding check (tested with fake models only), evaluation harness, demo page.
 
 Planned, in this order:
 

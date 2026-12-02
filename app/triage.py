@@ -15,9 +15,10 @@ from app.classifier import classify
 from app.diagnostics import run_diagnostics
 from app.draft import DECLINE_TEXT, write_draft
 from app.handoff import build_case_file
+from app.model_stage import build_context_pack, run_model_stage
 from app.retrieval import default_index
 from app.rules import REPEAT_THRESHOLD_PRIOR, Route, decide
-from app.validator import validate_decline, validate_draft
+from app.validator import Validation, validate_decline, validate_draft
 
 
 
@@ -29,7 +30,10 @@ def _step(step_id: str, name: str, status: str, summary: str, details: Optional[
     return step
 
 
-def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[datetime] = None) -> Dict[str, Any]:
+def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[datetime] = None,
+                  model: Any = None) -> Dict[str, Any]:
+    """Run the pipeline. `model` is optional: with None (the default) nothing changes. With a model
+    (see app/model_stage.py) an "answer" route gets a model-written reply, checked for grounding."""
     row = conn.execute(
         "SELECT ticket_id, subject, body, customer_id, customer_tier FROM tickets WHERE ticket_id = ?",
         (ticket_id,),
@@ -103,6 +107,7 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
     # Stage: draft. Only an "answer" gets a reply. The citation check can still turn it into an escalation.
     draft = validation = None
     downgrade_note = None
+    model_info = None
     if route.action == "answer":
         draft = write_draft(question, best.id)
         steps.append(_step("draft", "Draft the answer", "done",
@@ -120,6 +125,25 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
             downgrade_note = "The draft failed the citation check, so no draft is offered. " + " ".join(validation.problems)
             route = Route("escalate", "LOW_CONFIDENCE", route.hits, route.scope, downgrade_note)
             draft = None
+        if model is not None and draft is not None:
+            pack = build_context_pack(subject=row["subject"], body=row["body"], plan=diag.plan, action=route.action,
+                                      reason=route.reason, open_incidents=diag.open_incidents, first_draft=draft)
+            outcome = run_model_stage(model, pack)
+            model_info = {"status": outcome.status, "detail": outcome.detail, "problems": outcome.problems,
+                          "check": "grounding (app/model_stage.py), weaker than the verbatim citation check"}
+            if outcome.status == "accepted":
+                steps.append(_step("model", "Model: write the final reply", "done",
+                                   "The model wrote the reply and it passed the grounding check.",
+                                   {"sections cited": outcome.citations}))
+                draft, validation = outcome.reply, Validation(True, [], outcome.citations)
+            elif outcome.status == "flagged":
+                steps.append(_step("model", "Model: write the final reply", "failed", outcome.detail))
+                downgrade_note = outcome.detail + " No draft is offered; a person decides."
+                route = Route("escalate", "LOW_CONFIDENCE", route.hits, route.scope, downgrade_note)
+                draft = validation = None
+            else:
+                steps.append(_step("model", "Model: write the final reply", "failed",
+                                   outcome.detail, {"problems": outcome.problems}))
     elif route.action == "escalate":
         steps.append(_step("draft", "Draft the answer", "skipped",
                            "No draft: a person has to decide or act, or the manual does not cover this."))
@@ -138,6 +162,8 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
         route=route, diagnostics=diag, hits=hits, draft=draft, validation=validation,
         downgrade_note=downgrade_note, coverage=coverage,
     )
+    if model_info is not None:
+        case_file["model_stage"] = model_info
     steps.append(_step("handoff", "Hand to the agent", "done",
                        {"answer": "Case file ready: draft reply with citations.",
                         "escalate": "Case file ready: brief with the reason and the closest sections.",
