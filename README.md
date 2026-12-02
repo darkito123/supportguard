@@ -6,7 +6,7 @@ SupportGuard sits in front of the support agent. It reads each ticket first, che
 
 It ships with an evaluation harness (34 example tickets plus held-out ticket files) that measures routing, citation precision and hallucination, so the guardrails are tested, not assumed. The first run on tickets nobody had tuned against passed only 9 of 22, and that result is kept in the repository next to the fixes it led to (see [Evaluation](#evaluation)).
 
-> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 293 tests. The language-model stage, tool connections (MCP) and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
+> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 294 tests. The language-model stage, tool connections (MCP) and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
 
 > All data in this repository is synthetic. The product ("Orbitly", a fictional B2B shift-scheduling SaaS), its customers and its tickets are invented. No employer data, tickets, prompts or code were used.
 
@@ -50,7 +50,7 @@ Webhook checks run in a fixed order: signature (`401`), JSON (`400`), schema (`4
 | Retrieval | Pure-Python BM25 over the manual, chunked by section ID, plus a coverage check that holds back questions the manual does not really cover |
 | Citation enforcement | An independent validator: every sentence must carry a `[KB-xxx]` tag, the section must exist, and the sentence must be found in it. A failed check turns the answer into an escalation |
 | Prepared messages | Template messages for the agent: ask the customer for information, escalation note and suggested ticket, polite decline. Wording follows [`docs/style_guide.md`](docs/style_guide.md) |
-| Knowledge governance | Every manual section has an owner, audience, sensitivity and review interval (`data/kb/metadata.json`). `scripts/lint_kb.py` reports missing data, overdue reviews, vague or over-long text and near-duplicate content. Standard: [`docs/knowledge_standard.md`](docs/knowledge_standard.md) |
+| Knowledge governance | Every manual section has an owner, audience, sensitivity and review interval (`data/kb/metadata.json`). `scripts/lint_kb.py` reports missing data, overdue reviews, vague or over-long text and near-duplicate content. Standard: [`docs/knowledge_standard.md`](docs/knowledge_standard.md); how to contribute without code: [`docs/contributor_guide.md`](docs/contributor_guide.md) |
 | Evaluation | `evals/run_evals.py` runs example and held-out tickets and writes a metrics report |
 
 A plain-language walkthrough of how the decision is made is in [`docs/how_it_works.md`](docs/how_it_works.md).
@@ -67,7 +67,7 @@ pip install -r requirements.txt
 python scripts/seed_db.py                             # synthetic customers, history, incidents
 export WEBHOOK_SECRET=demo-secret                     # Windows: set WEBHOOK_SECRET=demo-secret
 uvicorn app.main:app
-python -m pytest                                      # 293 tests
+python -m pytest                                      # 294 tests
 ```
 
 Then open **http://localhost:8000**. On Windows you can double-click `run_demo.bat` instead. The page has three tabs:
@@ -225,6 +225,8 @@ supportguard/
 ├── docs/
 │   ├── how_it_works.md    # plain-language walkthrough
 │   ├── knowledge_standard.md  # structure, metadata, template and review rules for the manual
+│   ├── contributor_guide.md   # how a non-technical contributor adds or fixes a section; champion checklist
+│   ├── templates/section_template.md
 │   └── style_guide.md     # how replies and briefs are worded
 ├── evals/
 │   ├── cases.jsonl        # 34 example tickets with answer keys
@@ -232,7 +234,7 @@ supportguard/
 │   ├── results/           # reports of those runs, kept as they came out
 │   ├── holdout.py, run_evals.py
 ├── examples/, scripts/    # sample payload; seed_db, send_ticket, coverage tools
-└── tests/                 # 293 tests (pytest)
+└── tests/                 # 294 tests (pytest)
 ```
 
 ## Limitations

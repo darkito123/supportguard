@@ -99,3 +99,17 @@ def test_same_sentence_twice_in_one_section_is_not_flagged(tmp_path):
     s = "Owners and admins can invite new members from the members page."
     manual = f"# M\n\n## KB-101 — A\n\n{s} {s}\n"
     assert not any(f.check == "near-duplicate" for f in make(tmp_path, manual, {"KB-101": GOOD_META}))
+
+
+def test_contributor_guide_matches_the_linter():
+    """The guide must name every field the linter requires, and the commands it tells people to run must exist."""
+    from pathlib import Path
+    from app.governance import REQUIRED_FIELDS, MAX_SENTENCE_WORDS, MAX_TITLE_CHARS
+    root = Path(__file__).resolve().parent.parent
+    guide = (root / "docs" / "contributor_guide.md").read_text(encoding="utf-8")
+    template = (root / "docs" / "templates" / "section_template.md").read_text(encoding="utf-8")
+    for field in REQUIRED_FIELDS:
+        assert f"`{field}`" in guide, field
+        assert f'"{field}"' in template, field
+    assert f"{MAX_SENTENCE_WORDS} words" in guide and f"under {MAX_TITLE_CHARS} characters" in guide
+    assert (root / "scripts" / "lint_kb.py").exists() and "scripts/lint_kb.py" in guide
