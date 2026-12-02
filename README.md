@@ -6,7 +6,7 @@ SupportGuard sits in front of the support agent. It reads each ticket first, che
 
 It ships with an evaluation harness (34 example tickets plus held-out ticket files) that measures routing, citation precision and hallucination, so the guardrails are tested, not assumed. The first run on tickets nobody had tuned against passed only 9 of 22, and that result is kept in the repository next to the fixes it led to (see [Evaluation](#evaluation)).
 
-> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 386 tests. It also runs as an MCP server, so an AI assistant can search the manual, read sections, check freshness and triage a ticket (see [Use it from an AI assistant](#use-it-from-an-ai-assistant-mcp)). The language-model stage and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
+> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 388 tests. It also runs as an MCP server, so an AI assistant can search the manual, read sections, check freshness and triage a ticket (see [Use it from an AI assistant](#use-it-from-an-ai-assistant-mcp)). The language-model stage and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
 
 > All data in this repository is synthetic. The product ("Orbitly", a fictional B2B shift-scheduling SaaS), its customers and its tickets are invented. No employer data, tickets, prompts or code were used.
 
@@ -68,7 +68,7 @@ pip install -r requirements.txt
 python scripts/seed_db.py                             # synthetic customers, history, incidents
 export WEBHOOK_SECRET=demo-secret                     # Windows: set WEBHOOK_SECRET=demo-secret
 uvicorn app.main:app
-python -m pytest                                      # 386 tests
+python -m pytest                                      # 388 tests
 ```
 
 Then open **http://localhost:8000**. On Windows you can double-click `run_demo.bat` instead. The page has three tabs:
@@ -256,7 +256,7 @@ supportguard/
 │   ├── results/           # reports of those runs, kept as they came out
 │   ├── holdout.py, run_evals.py
 ├── examples/, scripts/    # sample payload; seed_db, send_ticket, coverage tools, model_demo (offline demo of the model stage)
-└── tests/                 # 386 tests (pytest)
+└── tests/                 # 388 tests (pytest)
 ```
 
 ## Limitations

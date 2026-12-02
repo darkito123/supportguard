@@ -21,5 +21,6 @@
     "Put the reason inside the request (\"To check whether ..., could you tell us ...?\"), so the customer sees why it matters.",
     "Describe what is needed, never what is missing. Do not blame the customer and do not apologise.",
     "Do not state a cause or a solution. The manual does not answer this ticket."
-  ]
+  ],
+  "info_closing": "Thank you for your help. Once we have these details, a colleague will take it from there.\n\nKind regards,\nOrbitly Support"
 }

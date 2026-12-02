@@ -209,11 +209,11 @@ def verify_reply(subject: str, body: str, reply_body: str, risk: str = "none", r
     sections = {s["id"]: s["text"] for s in pack["sections"]}
     if info_mode:
         check = check_info_body(reply_body, sections, f"{subject} {body}")
-        extra = load_style()["evidence_request"]
+        extra, closing = load_style()["evidence_request"], load_style()["info_closing"]
         mode_name = "information_request"
     else:
         check = check_reply_body(reply_body, sections)
-        extra, mode_name = "", "answer"
+        extra, closing, mode_name = "", None, "answer"
     if not check.ok:
         out = {"ok": False, "decision": action, "reason": reason_code, "mode": mode_name, "problems": check.problems,
                "allowed_sections": [s["id"] for s in pack["sections"]]}
@@ -221,8 +221,8 @@ def verify_reply(subject: str, body: str, reply_body: str, risk: str = "none", r
             out["first_draft_still_valid"] = case["draft"]
         return out
     return {"ok": True, "decision": action, "reason": reason_code, "mode": mode_name, "problems": [],
-            "sections_cited": check.citations, "final_draft": assemble_reply(check.lines, extra),
-            "customer_copy": customer_text(check.lines, extra),
+            "sections_cited": check.citations, "final_draft": assemble_reply(check.lines, extra, closing),
+            "customer_copy": customer_text(check.lines, extra, closing),
             "note": ("The ticket stays escalated: this is an information request for the customer, not an answer. "
                      if info_mode else "")
                     + "Grounding check passed. This check is weaker than the verbatim one: a person must still read it."}

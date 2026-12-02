@@ -234,15 +234,15 @@ def check_reply_body(reply_body: str, sections: Dict[str, str]) -> Grounding:
     return Grounding(not problems, problems, cited, lines)
 
 
-def assemble_reply(lines: List[str], extra: str = "") -> str:
+def assemble_reply(lines: List[str], extra: str = "", closing: Optional[str] = None) -> str:
     """The version a person reviews: greeting, the checked lines with their citations, closing.
     `extra` is fixed text that code adds before the closing (the evidence request)."""
     style = load_style()
     middle = "\n".join(lines) + (f"\n\n{extra}" if extra else "")
-    return f"{style['greeting']}\n\n{middle}\n\n{style['closing']}"
+    return f"{style['greeting']}\n\n{middle}\n\n{closing or style['closing']}"
 
 
-def customer_text(lines: List[str], extra: str = "") -> str:
+def customer_text(lines: List[str], extra: str = "", closing: Optional[str] = None) -> str:
     """The version the customer reads: no citation markers, one paragraph per block, greeting and closing.
     Lines that start with "- " stay on their own line, as a list."""
     style = load_style()
@@ -252,14 +252,18 @@ def customer_text(lines: List[str], extra: str = "") -> str:
             paragraphs.append("")
             continue
         sentence = re.sub(r"\s*\[(?:KB-\d+|TICKET)\]\s*$", "", line).strip()
+        in_list = paragraphs[-1].startswith("- ") or "\n- " in paragraphs[-1]
         if sentence.startswith("- "):
-            paragraphs[-1] = f"{paragraphs[-1]}\n{sentence}".strip("\n")
-        elif "\n- " in paragraphs[-1] or paragraphs[-1].startswith("- "):
+            if paragraphs[-1] and not in_list:
+                paragraphs.append(sentence)                   # a list always starts after a blank line
+            else:
+                paragraphs[-1] = f"{paragraphs[-1]}\n{sentence}".strip("\n")
+        elif in_list:
             paragraphs.append(sentence)                       # text after a list starts a new paragraph
         else:
             paragraphs[-1] = f"{paragraphs[-1]} {sentence}".strip()
     blocks = [p for p in paragraphs if p] + ([extra] if extra else [])
-    return f"{style['greeting']}\n\n" + "\n\n".join(blocks) + f"\n\n{style['closing']}"
+    return f"{style['greeting']}\n\n" + "\n\n".join(blocks) + f"\n\n{closing or style['closing']}"
 
 
 # ---------------------------------------------------------------- the information request check
@@ -348,8 +352,9 @@ def judge(output: Any, sections: Dict[str, str], ticket_text: str = "", mode: st
     if not g.ok:
         return Outcome("fell_back", f"The model's reply failed the grounding check, so {fallback}.", problems=g.problems)
     extra = load_style()["evidence_request"] if info else ""
-    return Outcome("accepted", "The model's reply passed the grounding check.", assemble_reply(g.lines, extra),
-                   customer_text(g.lines, extra), g.citations)
+    closing = load_style()["info_closing"] if info else None
+    return Outcome("accepted", "The model's reply passed the grounding check.", assemble_reply(g.lines, extra, closing),
+                   customer_text(g.lines, extra, closing), g.citations)
 
 
 def run_model_stage(model: ModelClient, pack: Dict[str, Any]) -> Outcome:

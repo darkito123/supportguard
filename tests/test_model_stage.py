@@ -407,10 +407,12 @@ def test_off_topic_questions_are_rejected_in_an_information_request():
 def test_the_information_request_customer_copy_keeps_the_list_and_adds_the_evidence_request():
     g = info_check(INFO)
     extra = ms.load_style()["evidence_request"]
-    text = ms.customer_text(g.lines, extra)
+    closing = ms.load_style()["info_closing"]
+    text = ms.customer_text(g.lines, extra, closing)
     assert "[KB-" not in text and "[TICKET]" not in text
     assert "\n\n- To check whether a time zone setting is involved" in text and "\n- Could you tell us exactly" in text
-    assert text.index(extra) < text.index(ms.load_style()["closing"])
+    assert text.index(extra) < text.index(closing) and text.endswith(closing)
+    assert "hope this helps" not in text
     assert "[TICKET]" in ms.assemble_reply(g.lines, extra)
 
 
@@ -486,3 +488,19 @@ def test_a_ticket_the_model_flagged_never_gets_a_friendly_information_request(co
     result = run(conn, SUBJECT, BODY, model)
     assert result["decision"]["action"] == "escalate" and model.modes == ["answer"]
     assert "information_request" not in result["case_file"]
+
+
+def test_a_list_always_starts_after_a_blank_line_even_if_the_model_forgot_it():
+    body = ("We understand that your calendar is 1 hour behind another colleague. [TICKET]\n"
+            "- To check whether a time zone setting is involved, could you tell us which time zone is set in your profile? [KB-206]")
+    g = info_check(body)
+    assert g.ok
+    text = ms.customer_text(g.lines)
+    assert "another colleague.\n\n- To check whether" in text
+
+
+def test_an_information_request_ends_with_its_own_closing_not_the_answer_closing():
+    out = m.verify_reply(VAGUE_SUBJECT, VAGUE_BODY, INFO)
+    assert out["customer_copy"].endswith(ms.load_style()["info_closing"]) and "hope this helps" not in out["customer_copy"]
+    answer = m.verify_reply(SUBJECT, BODY, GOOD)
+    assert answer["customer_copy"].endswith(ms.load_style()["closing"])
