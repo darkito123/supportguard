@@ -26,7 +26,7 @@ from typing import Callable, Dict, List, Optional
 
 from app.classifier import Classification
 from app.diagnostics import Diagnostics
-from app.retrieval import Coverage, terms
+from app.retrieval import STOPWORDS, Coverage, terms
 
 # A customer who wrote at least this many times BEFORE this ticket, about the same topic, in
 # 7 days, is a repeat contact. 2 earlier + this one = the 3rd contact ("3+ contacts in 7 days").
@@ -181,6 +181,15 @@ OFF_TOPIC = [
     r"\b(?:weather|recipe|horoscope|lottery|homework)\b",
 ]
 MIN_WORDS_FOR_NO_OVERLAP = 6
+# A ticket in another language shares no words with an English manual, so "nothing in common" proves
+# nothing there. Refusing needs a ticket that reads as English: at least this share of its words
+# must be common English words (the, is, my, can, ...). Anything else goes to a person.
+MIN_ENGLISH_SHARE = 0.25
+
+
+def looks_english(text: str) -> bool:
+    words = re.findall(r"[a-z']+", text.lower())
+    return bool(words) and sum(w in STOPWORDS for w in words) / len(words) >= MIN_ENGLISH_SHARE
 
 
 @dataclass(frozen=True)
@@ -246,7 +255,7 @@ def scope_verdict(subject: str, body: str, classification: Classification, cover
         if _find(OFF_TOPIC, text):
             return "is a request for something other than product support"
         if (coverage.reason == "no_match" and len(terms(text, drop_filler=True)) >= MIN_WORDS_FOR_NO_OVERLAP
-                and not re.search(SUPPORT_TOPICS_NO_BRAND, text)):
+                and not re.search(SUPPORT_TOPICS_NO_BRAND, text) and looks_english(text)):
             return "has almost nothing in common with the product manual and names no support topic"
     return None
 

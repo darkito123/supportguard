@@ -336,3 +336,20 @@ def test_customer_words_for_manual_concepts_are_understood():
     assert terms("bump the seats")[0][0] == terms("change the seats")[0][0]
     assert terms("a dump of everything")[0][0] == terms("an export of everything")[0][0]
     assert terms("quick question guys", drop_filler=True) == []
+
+
+def test_a_ticket_in_another_language_is_not_refused_for_having_nothing_in_common():
+    """No shared words with an English manual proves nothing when the ticket is not English."""
+    from app.rules import looks_english
+    spanish = "No puedo ver el horario de la semana, ayuda por favor"
+    french = "Un ancien collègue a encore reçu nos horaires par courriel hier soir"
+    assert not looks_english(spanish) and not looks_english(french)
+    assert looks_english("I would like to know what the best pizza place in town is")
+    for subject, body in [("¿Dónde está mi horario?", spanish), ("Horaires", french)]:
+        route = _route_for({"input": {"subject": subject, "body": body, "customer_tier": "pro"}})
+        assert route.action == "escalate" and route.reason == "LOW_CONFIDENCE"
+
+
+def test_an_english_ticket_with_nothing_in_common_is_still_refused():
+    route = _route_for({"input": {"subject": "Pizza", "body": "Which pizza restaurant near the office serves the tastiest margherita with fresh basil and mozzarella", "customer_tier": "pro"}})
+    assert route.action == "refuse"
