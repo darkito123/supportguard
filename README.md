@@ -54,7 +54,7 @@ Webhook checks run in a fixed order: signature (`401`), JSON (`400`), schema (`4
 | Knowledge governance | Every manual section has an owner, audience, sensitivity and review interval (`data/kb/metadata.json`). `scripts/lint_kb.py` reports missing data, overdue reviews, vague or over-long text and near-duplicate content. Standard: [`docs/knowledge_standard.md`](docs/knowledge_standard.md); how to contribute without code: [`docs/contributor_guide.md`](docs/contributor_guide.md) |
 | Evaluation | `evals/run_evals.py` runs example and held-out tickets and writes a metrics report |
 
-A plain-language walkthrough of how the decision is made is in [`docs/how_it_works.md`](docs/how_it_works.md).
+A plain-language walkthrough of how the decision is made is in [`docs/how_it_works.md`](docs/how_it_works.md), and the technical terms are explained in [`docs/glossary.md`](docs/glossary.md).
 
 ## Quickstart
 
@@ -230,6 +230,7 @@ supportguard/
 │   └── company.json             # company profile, actions, reason-code definitions
 ├── docs/
 │   ├── how_it_works.md    # plain-language walkthrough
+│   ├── glossary.md        # the terms in plain English, with where each appears
 │   ├── knowledge_standard.md  # structure, metadata, template and review rules for the manual
 │   ├── contributor_guide.md   # how a non-technical contributor adds or fixes a section; champion checklist
 │   ├── templates/section_template.md
