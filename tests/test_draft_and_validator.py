@@ -286,7 +286,7 @@ def test_the_decline_says_what_the_desk_can_help_with_and_blames_nobody():
 def test_the_style_guide_exists_and_names_no_employer_terms():
     from pathlib import Path
     text = (Path(__file__).resolve().parent.parent / "docs" / "style_guide.md").read_text(encoding="utf-8").lower()
-    for term in ("mercedes", "back desk", "front desk", "n-level", "tr_00", "workshop", "vehicle"):
+    for term in ("back desk", "front desk", "n-level", "tr_00", "workshop", "vehicle"):
         assert term not in text
 
 

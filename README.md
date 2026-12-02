@@ -1,135 +1,95 @@
 # SupportGuard
 
-**A self-hosted support triage engine that prepares every ticket for a human agent: a cited draft reply when the manual covers it, a reasoned brief when it does not.**
+**A support-ticket triage engine that prepares every ticket for a human agent: a cited draft reply when the product manual covers the question, a reasoned brief when it does not.**
 
-SupportGuard ingests support tickets via JSON webhooks, stores them in SQLite, runs diagnostic SQL against ticket history, and drafts answers using retrieval over a product manual. Every factual sentence must carry an inline citation to a knowledge-base section; if it can't, no answer is invented: the ticket goes to the agent as a brief with a reason code. **A person always makes the final call.**
+SupportGuard sits in front of the support agent. It reads each ticket first, checks it against escalation rules and ticket history, searches the product manual, and hands the agent a *case file*: a draft in which every sentence cites the manual section it came from, or a brief with a reason code and the closest sections, or a suggested polite decline. It never invents an answer, and **a person always makes the final call.**
 
-It ships with an automated evaluation harness (34 test cases) that measures citation precision, hallucination rate, and escalation accuracy, so the guardrails are tested, not assumed.
+It ships with an evaluation harness (34 example tickets plus held-out ticket files) that measures routing, citation precision and hallucination, so the guardrails are tested, not assumed. The first run on tickets nobody had tuned against passed only 9 of 22, and that result is kept in the repository next to the fixes it led to (see [Evaluation](#evaluation)).
 
-> All data in this repository is synthetic. The product ("Orbitly", a fictional B2B scheduling SaaS), customers, and tickets are invented. No employer data, tickets, prompts, or code were used.
+> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 293 tests. The language-model stage, tool connections (MCP) and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
 
-## Status (work in progress)
+> All data in this repository is synthetic. The product ("Orbitly", a fictional B2B shift-scheduling SaaS), its customers and its tickets are invented. No employer data, tickets, prompts or code were used.
 
-| Part | State |
-|---|---|
-| Webhook ingestion (HMAC check, schema validation, idempotency, SQLite) | Built and covered by tests |
-| Synthetic knowledge base and seed data | Built |
-| Topic classifier (keywords), SQL diagnostics (repeat contact, open incidents, account) | Built and covered by tests |
-| Demo page: 1) the fictional company, 2) a manual reader, 3) a ticket inbox showing each pipeline stage and the case file the agent receives | Built. The 4 broken-request cases run end to end and, like every example, are compared with their answer key |
-| Manual search (BM25) and coverage check | Built and covered by tests; tuned on the example cases, see Limitations |
-| Escalation rules (one per reason code) and the final route (answer / escalate / refuse) | Built and covered by tests; example score is optimistic, see Limitations |
-| Extractive drafter, citation validator, hand-off case file | Built and covered by tests. The drafter copies sentences from ONE manual section, so the checker cannot fail on its output today; it is the safety net for a later LLM drafter (see Limitations) |
-| Evaluation harness (`evals/run_evals.py`) | Built and covered by tests. Runs the 34 example cases and held-out ticket files; the results table below is filled after the real run |
+## What it does
 
-Sections below describe the intended design. Retrieval will start as BM25 only, and the first answer
-drafter will be extractive (it quotes cited sentences from the manual) so results are reproducible
-without an LLM. Embeddings and an LLM drafter are planned as optional plug-ins. Results tables stay
-empty until they are produced by a real run.
+For each ticket SupportGuard chooses one of three routes and builds the case file for it:
 
----
+| Route | When | What the agent receives |
+|---|---|---|
+| **Answer** | The manual covers the question and no escalation rule fires | A draft reply, a `[KB-xxx]` citation after every sentence, the result of the citation check, and the customer copy with the markers removed |
+| **Escalate** | A person has to decide or act (security, billing dispute, data loss, legal, outage, repeat contact, priority customer), or the manual does not clearly cover it | A brief with the reason code, history and closest manual sections, a ready message that asks the customer for the least needed, a note for the next level of support, and a suggested ticket. No answer is invented |
+| **Refuse** | Not a support request (off-topic, or an attempt to make the program break its rules) | The ticket marked as such and a suggested polite decline |
 
-## Design decision: a human always reviews
-
-SupportGuard does not remove the support agent. It sits in front of the agent and does the preparation, so the agent's job becomes reviewing instead of researching and writing:
-
-- **Ticket the manual covers:** the agent receives a ready draft with a citation after every claim. Checking it and sending it is the whole job.
-- **Ticket that needs a decision or action** (security, refunds, data loss, legal, outage, repeat contact, priority customer): the agent receives a brief with the reason code, the history and the relevant manual sections. No answer is drafted for things the manual does not say.
-- **Ticket that is not support** (off-topic, attempts to override the rules): the agent receives it marked as such, with a suggested polite decline.
-
-The target is to cut handling time on routine tickets from minutes of research and writing to a short review. That is a hypothesis taken from the author's support work, **not a result of this project**: SupportGuard measures routing and citation quality on synthetic tickets, not handling time. The risk of this design is reviewer over-trust (approving a wrong draft without looking), which is why each claim carries its citation, so a check takes seconds.
-
-## Why this exists
-
-AI agents now resolve a large share of tier-1 support. The hard part is the boundary: knowing when an answer is grounded, when it's a guess, and when a human must take over. SupportGuard is a small, inspectable implementation of that boundary:
-
-- **Grounded or silent.** No citation → no claim.
-- **Escalate by rule, not by vibe.** Security, billing disputes, data loss, legal requests, and low retrieval confidence always route to L2.
-- **Measure it.** Every change to prompts, retrieval, or thresholds is re-scored against the same test suite.
+The target use is to cut routine handling from minutes of searching and writing to a short review. That is a hypothesis from the author's own support work, **not a result of this project**: the harness measures routing and citation quality on synthetic tickets, not handling time. The risk of this design is reviewer over-trust, which is why every claim carries its citation: checking takes seconds.
 
 ## Architecture
 
-```
-            ┌──────────────┐   POST /webhooks/tickets (JSON, HMAC-signed)
- client ───▶│  FastAPI     │──▶ validate (Pydantic) ──▶ dedupe (event_id) ──▶ SQLite
-            └──────┬───────┘
-                   │
-                   ▼
-            ┌──────────────┐   1. rule-based escalation checks (keywords, tier, category)
-            │  Triage      │   2. SQL diagnostics (repeat contact, open incidents, account state)
-            │  pipeline    │   3. retrieve top-k KB chunks (embeddings + BM25)
-            └──────┬───────┘   4. draft answer with inline [KB-xxx] citations
-                   │           5. citation validator: every claim maps to a retrieved chunk
-   6. hand-off: case file for the human agent, who reviews and sends
-                   ▼
-        reject_payload(4xx)  |  case file for a human agent:
-                                 draft reply + citations  |  brief + reason code  |  suggested decline
+```mermaid
+flowchart LR
+    C[Client or workflow tool] -->|signed JSON webhook| D{The door}
+    D -->|bad signature, JSON or schema; duplicate| X[Rejected with a clear 4xx]
+    D -->|valid| S[(SQLite)]
+    S --> T
+    subgraph T[Triage pipeline]
+        direction LR
+        A1[Classify topic] --> A2[History: SQL diagnostics] --> A3[Rules: one per reason code] --> A4[Search the manual + coverage check] --> A5[Draft: copied sentences] --> A6[Validate: every sentence cited]
+    end
+    T --> H[Case file]
+    H --> P[Human agent reviews and sends]
 ```
 
-## Features
+The eight stages, in order: receive, classify, history, rules, retrieve, draft, validate, hand-off. Drafting and validation are skipped for tickets that go to a person. Each stage's result is shown on the demo page.
+
+Webhook checks run in a fixed order: signature (`401`), JSON (`400`), schema (`422`), duplicate `event_id` (`200`, not stored twice), then store (`201`). In this MVP the webhook only stores the ticket; the triage runs from the demo page (`/api/triage`) or by calling `app/triage.py`. Returning the case file straight from the webhook is on the roadmap.
 
 | Area | What it does |
 |---|---|
-| Webhook ingestion | `POST /webhooks/tickets` with schema validation, HMAC-SHA256 signature check, idempotency on `event_id`, clear 4xx error bodies |
-| SQL diagnostics | Queries in `app/diagnostics.sql`: repeat-contact detection, open incidents per component, account plan/state lookup |
-| Retrieval | Hybrid BM25 + embedding search over `data/kb/orbitly_manual.md`, chunked by section ID |
-| Citation enforcement | Answers are rejected and re-routed to escalation if any sentence lacks a `[KB-xxx]` tag or cites a chunk that wasn't retrieved |
-| Escalation guardrails | Deterministic rules run *before* the LLM; confidence threshold runs *after* retrieval |
-| Evaluation | `evals/cases.jsonl` (34 cases) + `evals/run_evals.py` producing a metrics table and a per-case failure report |
+| Webhook ingestion | `POST /webhooks/tickets`: HMAC-SHA256 signature, Pydantic schema, idempotency on `event_id`, clear error codes |
+| SQL diagnostics | `app/diagnostics.sql`: repeat contact (same customer, same topic, 7 days), open incidents per component, account plan |
+| Rules first | One deterministic rule per reason code, derived from the definitions in `data/company.json`. Rules run before search, and they can only escalate |
+| Retrieval | Pure-Python BM25 over the manual, chunked by section ID, plus a coverage check that holds back questions the manual does not really cover |
+| Citation enforcement | An independent validator: every sentence must carry a `[KB-xxx]` tag, the section must exist, and the sentence must be found in it. A failed check turns the answer into an escalation |
+| Prepared messages | Template messages for the agent: ask the customer for information, escalation note and suggested ticket, polite decline. Wording follows [`docs/style_guide.md`](docs/style_guide.md) |
+| Knowledge governance | Every manual section has an owner, audience, sensitivity and review interval (`data/kb/metadata.json`). `scripts/lint_kb.py` reports missing data, overdue reviews, vague or over-long text and near-duplicate content. Standard: [`docs/knowledge_standard.md`](docs/knowledge_standard.md) |
+| Evaluation | `evals/run_evals.py` runs example and held-out tickets and writes a metrics report |
+
+A plain-language walkthrough of how the decision is made is in [`docs/how_it_works.md`](docs/how_it_works.md).
 
 ## Quickstart
 
-Requirements: Python 3.10 or newer. No GPU, no cloud service, no database server (SQLite is built into Python). Search is pure Python.
+Requirements: Python 3.10 or newer. No GPU, no cloud service, no database server (SQLite is built into Python). No API key: this version uses no language model.
 
 ```bash
 git clone https://github.com/<your-username>/supportguard.git
 cd supportguard
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env          # set LLM provider/model and WEBHOOK_SECRET
-python scripts/seed_db.py     # synthetic customers + ticket history
-uvicorn app.main:app --reload
+python scripts/seed_db.py                             # synthetic customers, history, incidents
+export WEBHOOK_SECRET=demo-secret                     # Windows: set WEBHOOK_SECRET=demo-secret
+uvicorn app.main:app
+python -m pytest                                      # 293 tests
 ```
 
-Then open **http://localhost:8000** for the demo page. It has three tabs:
+Then open **http://localhost:8000**. On Windows you can double-click `run_demo.bat` instead. The page has three tabs:
 
-1. **The company**: what the fictional product (Orbitly) is, its roles, plans, customers, current
-   incidents, what SupportGuard may do with a ticket, and why a ticket is handed to a person.
+1. **The company**: what the fictional product is, its roles, plans, customers, current incidents, what SupportGuard may do with a ticket, and why a ticket is handed to a person.
 2. **The manual**: every section of the product manual, readable, with a plain word filter.
-3. **Triage a ticket**: pick an example (or write your own). The page shows the answer key (what
-   should happen, and why), then the case file the human agent would receive (draft reply with
-   clickable citations, or a brief, or a suggested decline), then every pipeline stage in order.
-   The "Broken requests" examples send malformed or unsigned webhooks and
-   compare the server's answer with the key.
+3. **Triage a ticket**: pick an example or write your own. The page shows the answer key (what should happen, and why), the case file the agent would receive (draft with clickable citations, or brief and prepared messages, or suggested decline), and every pipeline stage in order. The "Broken requests" examples send malformed or unsigned webhooks and compare the server's answer with the key.
 
-On Windows you can also double-click `run_demo.bat`. The demo page is for local use only: the
-server signs the request on behalf of the browser.
+The demo page is for local use only: the server signs the request on behalf of the browser.
 
-Send a signed test ticket from the command line:
+Send a signed test ticket from the command line (the webhook stores it and answers `201`):
 
 ```bash
-python scripts/send_ticket.py examples/ticket_calendar_sync.json
+WEBHOOK_SECRET=demo-secret python scripts/send_ticket.py examples/ticket_calendar_sync.json
+# 201 {"ticket_id": "T-10001", "status": "received"}
 ```
 
-Or with curl (unsigned requests are rejected with `401`):
+An unsigned request is rejected with `401`:
 
 ```bash
-curl -i -X POST http://localhost:8000/webhooks/tickets \
-  -H "Content-Type: application/json" \
-  -H "X-Signature: sha256=<hmac>" \
+curl -i -X POST http://localhost:8000/webhooks/tickets -H "Content-Type: application/json" \
   -d @examples/ticket_calendar_sync.json
-```
-
-Example response:
-
-```json
-{
-  "ticket_id": "T-10442",
-  "action": "answer",
-  "answer": "Calendar sync runs every 15 minutes [KB-204]. To force a resync, open Settings → Integrations → Google Calendar and select Resync now [KB-205].",
-  "citations": ["KB-204", "KB-205"],
-  "retrieval_confidence": 0.82,
-  "diagnostics": {"repeat_contact_7d": false, "open_incident": null}
-}
 ```
 
 ## Evaluation
@@ -241,37 +201,39 @@ Not fixed, on purpose: a ticket in another language, a ticket that asks two thin
 ```
 supportguard/
 ├── app/
-│   ├── main.py            # FastAPI app and webhook endpoint
+│   ├── main.py            # FastAPI app: webhook endpoint and demo-page routes
+│   ├── webhook.py         # the door: signature, JSON, schema, duplicate, store
 │   ├── models.py          # Pydantic ticket schema
-│   ├── security.py        # HMAC verification
+│   ├── security.py        # HMAC signing and verification
+│   ├── db.py              # SQLite connection and schema
 │   ├── kb.py              # splits the manual into sections
-│   ├── company.py         # company profile + live state for the demo page
-│   ├── cases.py           # eval cases, background setup, plain-language answer key
-│   ├── demo.py            # backend of the demo page
-│   ├── triage.py          # pipeline: rules → SQL → retrieval → draft → validate
-│   ├── retrieval.py       # BM25 search + coverage check
-│   ├── rules.py           # reason-code rules and the final route
-│   ├── draft.py           # extractive drafter (copies cited sentences) + decline text
+│   ├── classifier.py      # topic classifier (keywords)
+│   ├── diagnostics.py     # SQL diagnostics (+ diagnostics.sql)
+│   ├── retrieval.py       # BM25 search and coverage check
+│   ├── rules.py           # reason-code rules, scope check, final route
+│   ├── draft.py           # extractive drafter + decline text
 │   ├── validator.py       # citation checker, independent of the drafter
-│   ├── handoff.py         # the case file for the human agent
-│   └── diagnostics.sql    # SQL diagnostic queries
-├── docs/
-│   └── style_guide.md     # how replies and briefs are worded
+│   ├── messages.py        # ask-for-information message, escalation note, suggested ticket
+│   ├── handoff.py         # builds the case file
+│   ├── governance.py      # knowledge linter (see docs/knowledge_standard.md)
+│   ├── triage.py          # the pipeline, stage by stage
+│   ├── company.py, cases.py, demo.py, static/   # demo page and its backend
 ├── data/
-│   ├── kb/orbitly_manual.md
-│   └── company.json       # company profile, actions, reason-code definitions
+│   ├── kb/orbitly_manual.md     # the synthetic manual (the only source for replies)
+│   ├── kb/metadata.json         # owner, audience, sensitivity, review dates per section
+│   └── company.json             # company profile, actions, reason-code definitions
+├── docs/
+│   ├── how_it_works.md    # plain-language walkthrough
+│   ├── knowledge_standard.md  # structure, metadata, template and review rules for the manual
+│   └── style_guide.md     # how replies and briefs are worded
 ├── evals/
-│   ├── cases.jsonl
-│   ├── run_evals.py       # runs sets of tickets, writes the report
-│   ├── holdout.py         # reads held-out tickets from a text file
-│   └── report.md          # generated
-├── examples/              # sample webhook payloads
-├── scripts/               # seed_db.py, send_ticket.py
-├── tests/                 # unit tests (pytest)
-└── README.md
+│   ├── cases.jsonl        # 34 example tickets with answer keys
+│   ├── heldout/           # ticket files written by other agents, run before any fix
+│   ├── results/           # reports of those runs, kept as they came out
+│   ├── holdout.py, run_evals.py
+├── examples/, scripts/    # sample payload; seed_db, send_ticket, coverage tools
+└── tests/                 # 293 tests (pytest)
 ```
-
-The wording rules for replies (what, what it means, what next; no blame; ask only for what is needed) are in [`docs/style_guide.md`](docs/style_guide.md).
 
 ## Limitations
 
@@ -287,12 +249,18 @@ The wording rules for replies (what, what it means, what next; no blame; ask onl
 
 ## Roadmap
 
-- [ ] Add an LLM as a second flagger: it may only ADD escalations (for example a security problem in another language), never remove one the rules found. Measure missed flags on the held-out tickets with and without it
-- [ ] Italian-language test cases
+Built (MVP): webhook door, SQL diagnostics, rules, BM25 search with coverage check, extractive drafter, citation validator, case file with prepared messages, evaluation harness, demo page.
+
+Planned, in this order:
+
+- [ ] **Language-model "understand" stage.** The model reads the ticket and proposes an outcome code (answerable from the manual / related but not in the manual / needs more information / out of scope), the right manual section, and whether two problems were asked. The rules stay as the floor: the model may only *add* escalations, and every sentence it drafts still goes through the citation validator. It is tested with a fake model, and measured on the same tickets as the rules, so the gain is a number
+- [ ] **A `needs more information` outcome.** Today a vague ticket is escalated as `LOW_CONFIDENCE` with a prepared message asking for details; it should have its own code
+- [ ] **Return the case file from the webhook**, so a workflow tool (for example n8n) can send tickets and receive the prepared case as JSON, with an email output as the first integration
+- [ ] **Tools through MCP**, so the stage that understands a ticket can look things up (account state, status) with the tool's own documentation as context
+- [ ] A fresh, untouched set of held-out tickets, and one that includes tickets with two problems
+- [ ] Italian and other-language test tickets
 - [ ] Prompt-injection cases (tickets that try to override instructions)
-- [ ] Dashboard of escalation reasons over time
-- [ ] Docker Compose for one-command setup
 
 ## License
 
-MIT
+MIT (see `LICENSE`)

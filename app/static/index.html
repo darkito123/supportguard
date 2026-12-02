@@ -489,6 +489,16 @@ function renderCaseFile(c) {
       c.ask_for.forEach((line) => ask.appendChild(el("li", "", line)));
       wrap.appendChild(ask);
     }
+    if (c.customer_message) {
+      wrap.appendChild(el("div", "meta", "Optional message to the customer (edit, then send):"));
+      wrap.appendChild(draftBox(c.customer_message));
+    }
+    if (c.escalation) {
+      wrap.appendChild(el("div", "meta", "Optional note for the next level of support:"));
+      wrap.appendChild(draftBox(c.escalation.message));
+      const t = c.escalation.suggested_ticket;
+      wrap.appendChild(el("div", "meta", "Suggested ticket: " + t.title + " | priority " + t.priority + " | category " + t.category + " | " + t.note));
+    }
   } else {
     wrap.appendChild(draftBox(c.decline));
   }

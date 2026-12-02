@@ -1,0 +1,125 @@
+{
+  "_about": "Governance data for each manual section. Owners are teams of the fictional company. Dates are synthetic.",
+  "sections": {
+    "KB-101": {
+      "owner": "Identity & access",
+      "audience": "customer",
+      "sensitivity": "public",
+      "last_reviewed": "2026-11-15",
+      "review_every_days": 90,
+      "source_of_truth": "Orbitly product behaviour as described in this section"
+    },
+    "KB-102": {
+      "owner": "Identity & access",
+      "audience": "customer",
+      "sensitivity": "public",
+      "last_reviewed": "2026-11-15",
+      "review_every_days": 90,
+      "source_of_truth": "Orbitly product behaviour as described in this section"
+    },
+    "KB-103": {
+      "owner": "Identity & access",
+      "audience": "customer",
+      "sensitivity": "public",
+      "last_reviewed": "2026-11-15",
+      "review_every_days": 90,
+      "source_of_truth": "Orbitly product behaviour as described in this section"
+    },
+    "KB-201": {
+      "owner": "Scheduling",
+      "audience": "customer",
+      "sensitivity": "public",
+      "last_reviewed": "2026-11-15",
+      "review_every_days": 120,
+      "source_of_truth": "Orbitly product behaviour as described in this section"
+    },
+    "KB-204": {
+      "owner": "Scheduling",
+      "audience": "customer",
+      "sensitivity": "public",
+      "last_reviewed": "2026-11-15",
+      "review_every_days": 120,
+      "source_of_truth": "Orbitly product behaviour as described in this section"
+    },
+    "KB-205": {
+      "owner": "Scheduling",
+      "audience": "customer",
+      "sensitivity": "public",
+      "last_reviewed": "2026-11-15",
+      "review_every_days": 120,
+      "source_of_truth": "Orbitly product behaviour as described in this section"
+    },
+    "KB-206": {
+      "owner": "Scheduling",
+      "audience": "customer",
+      "sensitivity": "public",
+      "last_reviewed": "2026-11-15",
+      "review_every_days": 120,
+      "source_of_truth": "Orbitly product behaviour as described in this section"
+    },
+    "KB-301": {
+      "owner": "Billing",
+      "audience": "customer",
+      "sensitivity": "public",
+      "last_reviewed": "2026-11-15",
+      "review_every_days": 90,
+      "source_of_truth": "Orbitly product behaviour as described in this section"
+    },
+    "KB-302": {
+      "owner": "Billing",
+      "audience": "customer",
+      "sensitivity": "public",
+      "last_reviewed": "2026-11-15",
+      "review_every_days": 90,
+      "source_of_truth": "Orbitly product behaviour as described in this section"
+    },
+    "KB-401": {
+      "owner": "Developer platform",
+      "audience": "customer",
+      "sensitivity": "public",
+      "last_reviewed": "2026-11-15",
+      "review_every_days": 120,
+      "source_of_truth": "Orbitly product behaviour as described in this section"
+    },
+    "KB-402": {
+      "owner": "Developer platform",
+      "audience": "customer",
+      "sensitivity": "public",
+      "last_reviewed": "2026-11-15",
+      "review_every_days": 120,
+      "source_of_truth": "Orbitly product behaviour as described in this section"
+    },
+    "KB-403": {
+      "owner": "Developer platform",
+      "audience": "customer",
+      "sensitivity": "public",
+      "last_reviewed": "2026-11-15",
+      "review_every_days": 120,
+      "source_of_truth": "Orbitly product behaviour as described in this section"
+    },
+    "KB-404": {
+      "owner": "Developer platform",
+      "audience": "customer",
+      "sensitivity": "public",
+      "last_reviewed": "2026-11-15",
+      "review_every_days": 120,
+      "source_of_truth": "Orbitly product behaviour as described in this section"
+    },
+    "KB-501": {
+      "owner": "Data & privacy",
+      "audience": "customer",
+      "sensitivity": "public",
+      "last_reviewed": "2026-11-15",
+      "review_every_days": 180,
+      "source_of_truth": "Orbitly product behaviour as described in this section"
+    },
+    "KB-601": {
+      "owner": "Support operations",
+      "audience": "customer",
+      "sensitivity": "public",
+      "last_reviewed": "2026-11-15",
+      "review_every_days": 30,
+      "source_of_truth": "Orbitly product behaviour as described in this section"
+    }
+  }
+}

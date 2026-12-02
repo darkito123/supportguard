@@ -16,13 +16,14 @@ from typing import Any, Dict, List, Optional
 
 from app.company import load_company, reason_by_code
 from app.draft import DECLINE_TEXT, customer_copy, section_texts
+from app.messages import escalation, info_request
 from app.validator import Validation
 
 
 # What to ask the customer for, per reason. Only what the next step needs (see docs/style_guide.md).
 # No entry: a person decides first, or asking would only slow things down.
 ASK_FOR = {
-    "LOW_CONFIDENCE": ["A short description of exactly what the customer is trying to do or sees",
+    "LOW_CONFIDENCE": ["A short description of what the customer is trying to do, and what they expected to happen",
                        "One screenshot that shows it, and when it happened (date, time and time zone)"],
     "OUTAGE": ["Nothing: point the customer to the status page"],
     "REPEAT_CONTACT": ["What happened since the last answer, with the date and time of the latest attempt"],
@@ -83,12 +84,19 @@ def build_case_file(
             lines.append(downgrade_note)
         if route.reason == "LOW_CONFIDENCE":
             lines.append("The sections below are the closest matches. They are not a confirmed answer.")
-        lines.append("What it means: a person has to decide or act; nothing was drafted for the customer.")
+        lines.append("What it means: a person has to decide or act; no answer was drafted, because the manual cannot be trusted to give one here.")
         case["brief"] = lines
         case["ask_for"] = ASK_FOR.get(route.reason, [])
-        case["next_step"] = "Decide or act yourself. No reply was drafted."
+        case["customer_message"] = info_request(route.reason)
+        case["escalation"] = escalation(
+            subject=subject, body=body, customer_id=customer_id, tier=tier, reason=reason,
+            evidence=case["evidence"], history=case["history"], sections=case["sections"],
+            ask_for=case["ask_for"], note=downgrade_note)
+        case["next_step"] = ("Decide or act yourself. Two optional drafts are ready: a message to ask the customer "
+                             "for details, and a note for the next level with a suggested ticket.")
     else:
         case["sections"] = []
         case["decline"] = DECLINE_TEXT
+        case["customer_message"] = DECLINE_TEXT
         case["next_step"] = "Confirm that this is not a support request, then send or edit the decline."
     return case
