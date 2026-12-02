@@ -6,7 +6,7 @@ SupportGuard sits in front of the support agent. It reads each ticket first, che
 
 It ships with an evaluation harness (34 example tickets plus held-out ticket files) that measures routing, citation precision and hallucination, so the guardrails are tested, not assumed. The first run on tickets nobody had tuned against passed only 9 of 22, and that result is kept in the repository next to the fixes it led to (see [Evaluation](#evaluation)).
 
-> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 372 tests. It also runs as an MCP server, so an AI assistant can search the manual, read sections, check freshness and triage a ticket (see [Use it from an AI assistant](#use-it-from-an-ai-assistant-mcp)). The language-model stage and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
+> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 386 tests. It also runs as an MCP server, so an AI assistant can search the manual, read sections, check freshness and triage a ticket (see [Use it from an AI assistant](#use-it-from-an-ai-assistant-mcp)). The language-model stage and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
 
 > All data in this repository is synthetic. The product ("Orbitly", a fictional B2B shift-scheduling SaaS), its customers and its tickets are invented. No employer data, tickets, prompts or code were used.
 
@@ -68,7 +68,7 @@ pip install -r requirements.txt
 python scripts/seed_db.py                             # synthetic customers, history, incidents
 export WEBHOOK_SECRET=demo-secret                     # Windows: set WEBHOOK_SECRET=demo-secret
 uvicorn app.main:app
-python -m pytest                                      # 372 tests
+python -m pytest                                      # 386 tests
 ```
 
 Then open **http://localhost:8000**. On Windows you can double-click `run_demo.bat` instead. The page has three tabs:
@@ -99,7 +99,7 @@ curl -i -X POST http://localhost:8000/webhooks/tickets -H "Content-Type: applica
 
 ## The model stage: an AI writes the reply, SupportGuard controls it
 
-The core has no language model. The model stage adds one behind a guard: it receives a prepared **context pack** (the ticket, the plan, open incidents, the manual sections it may use, the first draft, the escalation path and the reply style rules), may write the reply in its own words, and may flag the ticket as suspicious. It runs only after the rules and the search have said "answer", so it can only turn an answer into an escalation, never the reverse. Its reply must pass a **grounding check**: every sentence cited, every cited section allowed, every number and plan name found in the section it cites. Only sections marked for customers can enter the pack, and the model writes the reply body only: code adds the greeting and closing (set in `data/style.json`) and produces a second copy with the citation markers removed, which is what the customer would read. A rejected reply is replaced by the first draft, and the trace says so. The check is weaker than the word-for-word citation check, and the model stage is tested with fake models only (no real model was connected). Details and limits: [docs/model_stage.md](docs/model_stage.md).
+The core has no language model. The model stage adds one behind a guard: it receives a prepared **context pack** (the ticket, the plan, open incidents, the manual sections it may use, the first draft, the escalation path and the reply style rules), may write the reply in its own words, and may flag the ticket as suspicious. It runs only after the rules and the search have said "answer", so it can only turn an answer into an escalation, never the reverse. Its reply must pass a **grounding check**: every sentence cited, every cited section allowed, every number and plan name found in the section it cites. Only sections marked for customers can enter the pack, and the model writes the reply body only: code adds the greeting and closing (set in `data/style.json`) and produces a second copy with the citation markers removed, which is what the customer would read. For a vague ticket the manual does not cover (`LOW_CONFIDENCE`), the model may not answer: it may only write a tailored **information request** (what exactly happens, which sign-in method, which time zone), using the closest sections to ask relevant questions, with the same kind of check. A rejected reply is replaced by the first draft (or the standard request), and the trace says so. The check is weaker than the word-for-word citation check, and the model stage is tested with fake models only (no real model was connected). Details and limits: [docs/model_stage.md](docs/model_stage.md).
 
 ## Use it from an AI assistant (MCP)
 
@@ -256,7 +256,7 @@ supportguard/
 │   ├── results/           # reports of those runs, kept as they came out
 │   ├── holdout.py, run_evals.py
 ├── examples/, scripts/    # sample payload; seed_db, send_ticket, coverage tools, model_demo (offline demo of the model stage)
-└── tests/                 # 372 tests (pytest)
+└── tests/                 # 386 tests (pytest)
 ```
 
 ## Limitations

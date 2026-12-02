@@ -29,7 +29,8 @@ from app.company import load_company
 from app.db import connect, init_db
 from app.governance import lint, load_metadata
 from app.kb import load_articles
-from app.model_stage import assemble_reply, build_context_pack, check_reply_body, customer_text
+from app.model_stage import (MODE_INFO, assemble_reply, build_context_pack, check_info_body, check_reply_body,
+                             customer_text, load_style)
 from app.retrieval import default_index
 from app.security import sign
 
@@ -68,7 +69,8 @@ TOOLS: List[Dict[str, Any]] = [
         "description": "Triage one support ticket and return the case file for the human agent: a cited draft, or a "
                        "brief with a reason code, or a suggested decline. Does not know the customer's history. "
                        "When the route is 'answer' it also returns a context_pack: the manual sections you may use, "
-                       "the first draft and your instructions. Write the final reply from the pack, then call "
+                       "the first draft and your instructions. When the manual does not cover a vague ticket "
+                       "(LOW_CONFIDENCE) the pack asks for an information request instead of an answer. Write the final reply from the pack, then call "
                        "verify_reply before showing it to anyone.",
         "inputSchema": {"type": "object", "properties": {
             "subject": {"type": "string"},
@@ -171,11 +173,16 @@ def triage_ticket(subject: str, body: str, plan: str = "pro", open_incident: Opt
     result = _run_triage(subject, body, plan, open_incident)
     out = {"action": result["action"], "reason": result["reason"], "headline": result["headline"],
            "case_file": result["case_file"]}
+    case = result["case_file"]
     if result["action"] == "answer":
-        case = result["case_file"]
         out["context_pack"] = build_context_pack(
             subject=subject, body=body, plan=case["history"]["plan on account"], action=result["action"],
             reason=result["reason"], open_incidents=case["history"]["open incidents"], first_draft=case["draft"])
+    elif result["action"] == "escalate" and result["reason"] == "LOW_CONFIDENCE":
+        out["context_pack"] = build_context_pack(
+            subject=subject, body=body, plan=case["history"]["plan on account"], action=result["action"],
+            reason=result["reason"], open_incidents=case["history"]["open incidents"], first_draft=None,
+            mode=MODE_INFO)
     return out
 
 
@@ -185,9 +192,11 @@ def verify_reply(subject: str, body: str, reply_body: str, risk: str = "none", r
     if risk not in ("none", "suspicious"):
         raise ToolError("risk must be 'none' or 'suspicious'")
     result = _run_triage(subject, body, plan, open_incident)
-    if result["action"] != "answer":
-        return {"ok": False, "decision": result["action"], "reason": result["reason"],
-                "problems": [f"This ticket is routed to a person ({result['action']}, {result['reason'] or 'out of scope'}). "
+    action, reason_code = result["action"], result["reason"]
+    info_mode = action == "escalate" and reason_code == "LOW_CONFIDENCE"
+    if action != "answer" and not info_mode:
+        return {"ok": False, "decision": action, "reason": reason_code,
+                "problems": [f"This ticket is routed to a person ({action}, {reason_code or 'out of scope'}). "
                              "No customer reply may be written for it."]}
     if risk == "suspicious":
         return {"ok": False, "decision": "escalate", "reason": "LOW_CONFIDENCE",
@@ -195,17 +204,28 @@ def verify_reply(subject: str, body: str, reply_body: str, risk: str = "none", r
                              + ". No draft is offered; a person decides."]}
     case = result["case_file"]
     pack = build_context_pack(subject=subject, body=body, plan=case["history"]["plan on account"],
-                              action="answer", reason=None, open_incidents=case["history"]["open incidents"],
-                              first_draft=case["draft"])
-    check = check_reply_body(reply_body, {s["id"]: s["text"] for s in pack["sections"]})
+                              action=action, reason=reason_code, open_incidents=case["history"]["open incidents"],
+                              first_draft=case.get("draft"), mode=MODE_INFO if info_mode else "answer")
+    sections = {s["id"]: s["text"] for s in pack["sections"]}
+    if info_mode:
+        check = check_info_body(reply_body, sections, f"{subject} {body}")
+        extra = load_style()["evidence_request"]
+        mode_name = "information_request"
+    else:
+        check = check_reply_body(reply_body, sections)
+        extra, mode_name = "", "answer"
     if not check.ok:
-        return {"ok": False, "decision": "answer", "reason": None, "problems": check.problems,
-                "allowed_sections": [s["id"] for s in pack["sections"]],
-                "first_draft_still_valid": case["draft"]}
-    return {"ok": True, "decision": "answer", "reason": None, "problems": [], "sections_cited": check.citations,
-            "final_draft": assemble_reply(check.lines),
-            "customer_copy": customer_text(check.lines),
-            "note": "Grounding check passed. This check is weaker than the verbatim one: a person must still read it."}
+        out = {"ok": False, "decision": action, "reason": reason_code, "mode": mode_name, "problems": check.problems,
+               "allowed_sections": [s["id"] for s in pack["sections"]]}
+        if not info_mode:
+            out["first_draft_still_valid"] = case["draft"]
+        return out
+    return {"ok": True, "decision": action, "reason": reason_code, "mode": mode_name, "problems": [],
+            "sections_cited": check.citations, "final_draft": assemble_reply(check.lines, extra),
+            "customer_copy": customer_text(check.lines, extra),
+            "note": ("The ticket stays escalated: this is an information request for the customer, not an answer. "
+                     if info_mode else "")
+                    + "Grounding check passed. This check is weaker than the verbatim one: a person must still read it."}
 
 
 _DISPATCH = {"search_manual": search_manual, "get_section": get_section, "check_freshness": check_freshness,

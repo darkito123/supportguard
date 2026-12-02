@@ -33,6 +33,19 @@ If the model's reply is rejected, is malformed, or the model fails (timeout, no 
 
 **This is weaker than the citation check in `app/validator.py`**, which demands word-for-word copies. A model rewrites, so the check is lexical and cheaper to fool. It catches an invented number, an invented or wrong section, a missing citation and a sentence about something else. It does **not** catch a wrong claim made with the section's own words: "can" turned into "cannot" passes (a test documents this). A person reads every reply, and the check's job is to remove the cheap failures before that.
 
+## Vague tickets: the information request
+
+When the manual does not cover a ticket (`LOW_CONFIDENCE`, for example "I have an error logging in the account"), the model is not allowed to answer. It may write an **information request**: one sentence that shows it understood the customer (marked `[TICKET]`), then at most four specific questions, using the closest manual sections to ask relevant things (which sign-in method, which time zone is set, what exactly happens). Code adds the request for one screenshot and a current timestamp, so the model never asks for those itself. The ticket stays escalated: a person still decides, and the request is a prepared draft to send or edit.
+
+The check for an information request is different, because a question is not a claim:
+
+- a restating sentence (`[TICKET]`) must use the customer's own words (at least 70% of its words are in the ticket; lead-ins such as "we understand that" are ignored);
+- a question or request borrows the concepts of the section it cites (at least 50% of its meaningful words, ignoring generic question words such as "tell" or "happens"); a `[TICKET]` question may borrow from the ticket and from any allowed section;
+- a statement (a cause, a rule) still needs the full 70% support of its section, so "the difference is caused by daylight saving time" is rejected unless the section says it;
+- numbers and plan names must appear in the cited text; at least one question is required and at most four are allowed; no greeting, closing, screenshot or timestamp request.
+
+It is not run for a ticket the model itself flagged, and never for a security, billing, outage or other rule-based escalation.
+
 ## Style and the customer copy
 
 The warmth of the final message lives in two places. The wording follows the rules in `data/style.json` (answer first, short plain sentences, no blame, optional steps as "if you would like", one idea per paragraph, no promise the sections do not make), and the greeting and closing are fixed text set in the same file. Every sentence of the body must still be cited and grounded, so the model cannot add an uncited friendly sentence: warmth comes from the wording, the greeting and the closing.
@@ -51,7 +64,7 @@ Two copies come out. The **reviewer's copy** keeps the `[KB-xxx]` markers so a p
 
 ## What was checked, and what was not
 
-- **Checked, by tests (`tests/test_model_stage.py`):** the grounding check against invented numbers, invented plans, wrong or made-up sections, uncited text and off-topic sentences; the model never asked when a rule already routed the ticket to a person; a model can never loosen a route; a crashing or malformed model falls back to the first draft; restricted sections stay out of the pack; the audience filter, the style file, paragraph handling and the customer copy; the MCP tools. The tests were also run against four deliberately broken versions of the guard, and each was caught.
+- **Checked, by tests (`tests/test_model_stage.py`):** the grounding check against invented numbers, invented plans, wrong or made-up sections, uncited text and off-topic sentences; the model never asked when a rule already routed the ticket to a person; a model can never loosen a route; a crashing or malformed model falls back to the first draft; restricted sections stay out of the pack; information requests (tailored, no cause stated, at most four asks, no answer instead of a question, never for a flagged ticket), the audience filter, the style file, paragraph handling and the customer copy; the MCP tools. The tests were also run against four deliberately broken versions of the guard, and each was caught.
 - **Not checked:** no real language model was connected to the code path in `model=...`. Nothing here measures how good a real model's replies are, and the evaluation numbers in the README do not include this stage.
 
 ## Open incidents and escalation paths

@@ -15,7 +15,7 @@ from app.classifier import classify
 from app.diagnostics import run_diagnostics
 from app.draft import DECLINE_TEXT, write_draft
 from app.handoff import build_case_file
-from app.model_stage import build_context_pack, run_model_stage
+from app.model_stage import MODE_INFO, build_context_pack, run_model_stage
 from app.retrieval import default_index
 from app.rules import REPEAT_THRESHOLD_PRIOR, Route, decide
 from app.validator import Validation, validate_decline, validate_draft
@@ -108,7 +108,9 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
     draft = validation = None
     downgrade_note = None
     model_info = None
+    model_flagged = False
     copy_override = None
+    info_request = None
     if route.action == "answer":
         draft = write_draft(question, best.id)
         steps.append(_step("draft", "Draft the answer", "done",
@@ -140,6 +142,7 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
                 copy_override = outcome.customer_copy
             elif outcome.status == "flagged":
                 steps.append(_step("model", "Model: write the final reply", "failed", outcome.detail))
+                model_flagged = True
                 downgrade_note = outcome.detail + " No draft is offered; a person decides."
                 route = Route("escalate", "LOW_CONFIDENCE", route.hits, route.scope, downgrade_note)
                 draft = validation = None
@@ -158,6 +161,26 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
                            "The suggested decline cites no section, as it should." if decline.ok
                            else decline.problems[0]))
 
+    # Stage: model information request. Only for a ticket the manual does not cover (LOW_CONFIDENCE), and
+    # never for one the model itself flagged. The model may only ask; it cannot answer.
+    if (model is not None and route.action == "escalate" and route.reason == "LOW_CONFIDENCE"
+            and not model_flagged):
+        pack = build_context_pack(subject=row["subject"], body=row["body"], plan=diag.plan, action=route.action,
+                                  reason=route.reason, open_incidents=diag.open_incidents, first_draft=None,
+                                  mode=MODE_INFO)
+        outcome = run_model_stage(model, pack)
+        model_info = {"status": outcome.status, "detail": outcome.detail, "problems": outcome.problems,
+                      "check": "information-request check (app/model_stage.py): asks only, states no cause or rule"}
+        if outcome.status == "accepted":
+            info_request = {"draft": outcome.reply, "customer_copy": outcome.customer_copy,
+                            "sections cited": outcome.citations}
+            steps.append(_step("model", "Model: write the information request", "done",
+                               "The model wrote a tailored request for information and it passed the check.",
+                               {"sections cited": outcome.citations}))
+        else:
+            steps.append(_step("model", "Model: write the information request", "failed", outcome.detail,
+                               {"problems": outcome.problems}))
+
     # Stage: hand-off. Always last, always built: it packs what the agent will read.
     case_file = build_case_file(
         subject=row["subject"], body=row["body"], customer_id=row["customer_id"], tier=row["customer_tier"],
@@ -166,6 +189,8 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
     )
     if model_info is not None:
         case_file["model_stage"] = model_info
+    if info_request is not None:
+        case_file["information_request"] = info_request
     steps.append(_step("handoff", "Hand to the agent", "done",
                        {"answer": "Case file ready: draft reply with citations.",
                         "escalate": "Case file ready: brief with the reason and the closest sections.",

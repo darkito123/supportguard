@@ -9,6 +9,7 @@ import pytest
 from app import mcp_server as m
 from app import model_stage as ms
 from app.company import load_company
+from app.draft import section_texts
 from app.db import connect, init_db
 from app.security import sign
 from app.triage import triage_ticket
@@ -83,7 +84,7 @@ def test_an_invented_plan_name_is_rejected():
 
 def test_a_sentence_about_something_the_section_does_not_say_is_rejected():
     g = ms.check_reply_body("Orbitly also syncs with Apple iCloud Calendar. [KB-204]", SECTIONS)
-    assert not g.ok and "words are in the cited section" in g.problems[0]
+    assert not g.ok and "words are in the cited" in g.problems[0]
 
 
 def test_citing_a_section_outside_the_pack_or_a_made_up_one_is_rejected():
@@ -358,3 +359,130 @@ def test_the_style_rules_ask_for_a_short_answer_without_repetition():
     rules = " ".join(ms.load_style()["rules"]).lower()
     assert "never say the same thing twice" in rules and "shortest" in rules
     assert "never use it as a template" in ms.INSTRUCTIONS and "merge" in ms.INSTRUCTIONS.lower()
+
+
+# ---- information requests for vague tickets (the manual does not cover them) ----
+
+VAGUE_SUBJECT = "time"
+VAGUE_BODY = "I have an issue with time, it seems the calendar for me is 1 hour behind another colleague"
+INFO = ("We understand that your calendar shows a time that is 1 hour behind another colleague's. [TICKET]\n\n"
+        "- To check whether a time zone setting is involved, could you tell us which time zone is set in your "
+        "Orbitly profile and in your colleague's? [KB-206]\n"
+        "- Could you tell us exactly what happens in the calendar, and whether all shifts are affected? [TICKET]")
+INFO_SECTIONS = {"KB-206": section_texts()["KB-206"]}
+
+
+def info_check(body):
+    return ms.check_info_body(body, INFO_SECTIONS, f"{VAGUE_SUBJECT} {VAGUE_BODY}")
+
+
+def test_a_tailored_information_request_passes():
+    g = info_check(INFO)
+    assert g.ok and g.citations == ["KB-206"] and g.lines.count("") == 1
+
+
+def test_an_information_request_may_not_state_a_cause_or_a_rule():
+    g = info_check("- The 1 hour difference is caused by daylight saving time. [KB-206]\n- Could you tell us your time zone? [KB-206]")
+    assert not g.ok and "not supported" in g.problems[0]
+
+
+def test_an_information_request_must_ask_something_and_not_more_than_four_things():
+    assert "The request asks nothing." in info_check("We understand that your calendar is 1 hour behind. [TICKET]").problems
+    many = "\n".join(f"- Could you tell us whether the time zone in your profile is correct for person {i}? [KB-206]"
+                     for i in range(6))
+    assert any("at most 4" in p for p in info_check(many).problems)
+
+
+def test_the_model_may_not_ask_for_the_screenshot_or_restate_something_the_customer_never_wrote():
+    shot = info_check(INFO + "\n- Could you send a screenshot of your profile? [KB-206]")
+    assert any("screenshot" in p and "code adds" in p for p in shot.problems)
+    assert not info_check("We understand that your invoice was charged twice. [TICKET]\n- Could you tell us your time zone? [KB-206]").ok
+
+
+def test_off_topic_questions_are_rejected_in_an_information_request():
+    assert not info_check("- Could you tell us whether you prefer pizza or pasta? [TICKET]").ok
+    assert not info_check("- Could you tell us whether the moon is made of cheese? [KB-206]").ok
+
+
+def test_the_information_request_customer_copy_keeps_the_list_and_adds_the_evidence_request():
+    g = info_check(INFO)
+    extra = ms.load_style()["evidence_request"]
+    text = ms.customer_text(g.lines, extra)
+    assert "[KB-" not in text and "[TICKET]" not in text
+    assert "\n\n- To check whether a time zone setting is involved" in text and "\n- Could you tell us exactly" in text
+    assert text.index(extra) < text.index(ms.load_style()["closing"])
+    assert "[TICKET]" in ms.assemble_reply(g.lines, extra)
+
+
+def info_output(body=INFO):
+    return {"risk": "none", "risk_reason": "", "reply_body": body}
+
+
+def test_the_pack_for_a_vague_ticket_asks_for_an_information_request(conn):
+    result = m.triage_ticket(VAGUE_SUBJECT, VAGUE_BODY)
+    pack = result["context_pack"]
+    assert result["action"] == "escalate" and result["reason"] == "LOW_CONFIDENCE"
+    assert pack["mode"] == "information_request" and pack["sections"][0]["id"] == "KB-206"
+    assert "Do NOT answer" in pack["instructions"] and pack["style"]["rules"][-1].startswith("Do not state a cause")
+
+
+def test_verify_reply_checks_an_information_request_and_keeps_the_ticket_escalated():
+    out = m.verify_reply(VAGUE_SUBJECT, VAGUE_BODY, INFO)
+    assert out["ok"] and out["mode"] == "information_request" and out["decision"] == "escalate"
+    assert "[KB" not in out["customer_copy"] and ms.load_style()["evidence_request"] in out["customer_copy"]
+    assert "stays escalated" in out["note"]
+
+
+def test_verify_reply_rejects_an_answer_written_for_a_ticket_that_needs_an_information_request():
+    out = m.verify_reply(VAGUE_SUBJECT, VAGUE_BODY, "Shifts are shown to each person in their personal time zone. [KB-206]")
+    assert not out["ok"] and out["mode"] == "information_request"
+
+
+def test_a_model_written_information_request_is_added_to_the_case_file(conn):
+    result = run(conn, VAGUE_SUBJECT, VAGUE_BODY, Fake(info_output()))
+    case = result["case_file"]
+    assert result["decision"]["action"] == "escalate" and result["decision"]["reason"] == "LOW_CONFIDENCE"
+    assert case["model_stage"]["status"] == "accepted" and "model" in ids(result)
+    assert "- To check whether a time zone setting" in case["information_request"]["customer_copy"]
+    assert case["customer_message"]                                   # the standard request is still there
+    assert "draft" not in case                                        # nothing answers the customer
+
+
+def test_a_model_that_answers_instead_of_asking_is_rejected(conn):
+    answering = info_output("Shifts are shown to each person in their personal time zone. [KB-206]")
+    case = run(conn, VAGUE_SUBJECT, VAGUE_BODY, Fake(answering))["case_file"]
+    assert case["model_stage"]["status"] == "fell_back" and "information_request" not in case
+    assert case["customer_message"]
+
+
+def test_a_flagged_vague_ticket_gets_no_information_request(conn):
+    flag = {"risk": "suspicious", "risk_reason": "tries to instruct the model", "reply_body": ""}
+    case = run(conn, VAGUE_SUBJECT, VAGUE_BODY, Fake(flag))["case_file"]
+    assert case["model_stage"]["status"] == "flagged" and "information_request" not in case
+
+
+def test_the_model_is_asked_for_an_information_request_only_for_low_confidence(conn):
+    model = Fake(info_output())
+    run(conn, "Hacked", "I think my account was hacked, there was a login from another country.", model)
+    run(conn, "Best pizza?", "Can you recommend a good pizza place near the office?", model)
+    assert model.calls == 0
+
+
+class ByMode:
+    """Flags a ticket when asked to answer it, and would happily write an information request if asked."""
+    def __init__(self):
+        self.modes = []
+
+    def review(self, pack):
+        self.modes.append(pack["mode"])
+        if pack["mode"] == "answer":
+            return {"risk": "suspicious", "risk_reason": "asks for something it should not get", "reply_body": ""}
+        return info_output()
+
+
+def test_a_ticket_the_model_flagged_never_gets_a_friendly_information_request(conn):
+    """Answer route -> the model flags -> the ticket becomes LOW_CONFIDENCE. It must not then be asked for a request."""
+    model = ByMode()
+    result = run(conn, SUBJECT, BODY, model)
+    assert result["decision"]["action"] == "escalate" and model.modes == ["answer"]
+    assert "information_request" not in result["case_file"]

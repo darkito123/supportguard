@@ -12,5 +12,14 @@
     "One idea per paragraph. Separate paragraphs with one blank line.",
     "Do not promise an outcome the sections do not state. Do not apologise as a filler.",
     "Never mention the manual, section IDs, internal systems or other customers in the text of the reply."
+  ],
+  "evidence_request": "To help us look into this, please also attach one screenshot that shows the issue, with a current timestamp including date, time and timezone.",
+  "info_rules": [
+    "Show in one sentence that you understood what the customer reported, in the customer's own words.",
+    "Ask only what the next step needs, and at most four things. Never ask for something already in the ticket.",
+    "Ask what exactly happens, not only whether it works. Make each question specific enough that it cannot be misread.",
+    "Put the reason inside the request (\"To check whether ..., could you tell us ...?\"), so the customer sees why it matters.",
+    "Describe what is needed, never what is missing. Do not blame the customer and do not apologise.",
+    "Do not state a cause or a solution. The manual does not answer this ticket."
   ]
 }
