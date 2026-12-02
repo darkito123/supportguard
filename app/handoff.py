@@ -75,6 +75,7 @@ def build_case_file(
     validation: Optional[Validation],
     downgrade_note: Optional[str] = None,
     coverage=None,
+    copy_override: Optional[str] = None,
 ) -> Dict[str, Any]:
     reason = None
     if route.reason:
@@ -96,7 +97,7 @@ def build_case_file(
     if route.action == "answer":
         case["sections"] = _sections(hits, only_first=True)
         case["draft"] = draft
-        case["customer_copy"] = customer_copy(draft) if draft else None
+        case["customer_copy"] = copy_override or (customer_copy(draft) if draft else None)
         case["citations"] = validation.citations if validation else []
         case["check"] = {"ok": bool(validation and validation.ok), "problems": list(validation.problems) if validation else []}
         case["next_step"] = "Read the draft, open the cited section, and send it if it answers the question."

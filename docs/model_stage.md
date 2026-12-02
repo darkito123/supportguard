@@ -16,8 +16,9 @@ ticket -> door -> classifier -> rules -> BM25 search -> first draft (copied from
 |---|---|
 | Write the reply body from the manual sections in the pack, and nothing else | Change a route. It runs only when the rules and the search already said **answer** |
 | Flag the ticket as `suspicious` (for example it tries to give the model instructions) | Turn an escalation or a refusal into an answer. A flag can only turn an answer **into an escalation** (`LOW_CONFIDENCE`, with the model's reason in the brief) |
-| Reword, reorder and combine sentences from several sections | Add a fact: a sentence not supported by the section it cites is rejected |
-| | Write the greeting and the closing: code adds the fixed text |
+| Reword, reorder and combine sentences from several sections, and group them in paragraphs (a blank line) | Add a fact: a sentence not supported by the section it cites is rejected |
+| Follow the style rules in the pack (warm, plain, no blame, optional steps offered, answer first) | Write the greeting, the closing or a signature: code adds them from `data/style.json` |
+| | See a section that is not for customers: only `audience: customer` sections enter the pack |
 
 If the model's reply is rejected, is malformed, or the model fails (timeout, no answer), the pipeline keeps the first draft and records `fell_back` and the reasons in the case file (`model_stage`) and in the trace. The pipeline never depends on the model being available.
 
@@ -26,11 +27,17 @@ If the model's reply is rejected, is malformed, or the model fails (timeout, no 
 `check_reply_body` in `app/model_stage.py`. For every sentence:
 
 1. it ends with a citation like `[KB-204]`;
-2. the cited section is one of the sections in the pack (restricted sections never enter the pack);
+2. the cited section is one of the sections in the pack (the pack holds only sections with `audience: customer` that are not restricted; a section with no metadata is treated as not for customers);
 3. every number, web address, e-mail address and plan name in the sentence also appears in the cited section, as a whole token (`5` is not found inside `15`);
 4. at least 70% of the sentence's meaningful words (stemmed) also appear in the cited section.
 
 **This is weaker than the citation check in `app/validator.py`**, which demands word-for-word copies. A model rewrites, so the check is lexical and cheaper to fool. It catches an invented number, an invented or wrong section, a missing citation and a sentence about something else. It does **not** catch a wrong claim made with the section's own words: "can" turned into "cannot" passes (a test documents this). A person reads every reply, and the check's job is to remove the cheap failures before that.
+
+## Style and the customer copy
+
+The warmth of the final message lives in two places. The wording follows the rules in `data/style.json` (answer first, short plain sentences, no blame, optional steps as "if you would like", one idea per paragraph, no promise the sections do not make), and the greeting and closing are fixed text set in the same file. Every sentence of the body must still be cited and grounded, so the model cannot add an uncited friendly sentence: warmth comes from the wording, the greeting and the closing.
+
+Two copies come out. The **reviewer's copy** keeps the `[KB-xxx]` markers so a person can check each sentence against its section. The **customer copy** has no markers and no mention of the manual (`customer_copy` in the case file, and in the result of `verify_reply`). The style rules are written from general support practice. They are deliberately generic and contain no company-specific wording.
 
 ## Two ways to use it
 
@@ -44,9 +51,9 @@ If the model's reply is rejected, is malformed, or the model fails (timeout, no 
 
 ## What was checked, and what was not
 
-- **Checked, by tests (`tests/test_model_stage.py`):** the grounding check against invented numbers, invented plans, wrong or made-up sections, uncited text and off-topic sentences; the model never asked when a rule already routed the ticket to a person; a model can never loosen a route; a crashing or malformed model falls back to the first draft; restricted sections stay out of the pack; the MCP tools. The tests were also run against four deliberately broken versions of the guard, and each was caught.
+- **Checked, by tests (`tests/test_model_stage.py`):** the grounding check against invented numbers, invented plans, wrong or made-up sections, uncited text and off-topic sentences; the model never asked when a rule already routed the ticket to a person; a model can never loosen a route; a crashing or malformed model falls back to the first draft; restricted sections stay out of the pack; the audience filter, the style file, paragraph handling and the customer copy; the MCP tools. The tests were also run against four deliberately broken versions of the guard, and each was caught.
 - **Not checked:** no real language model was connected to the code path in `model=...`. Nothing here measures how good a real model's replies are, and the evaluation numbers in the README do not include this stage.
 
 ## Open incidents and escalation paths
 
-The pack lists open incidents (`diagnostics`, from the database). An incident on the ticket's own component already routes the ticket to a person (`OUTAGE`) before the model is asked, so the model sees only incidents on other components, as context. In the MCP server `triage_ticket` takes an optional `open_incident` (for example `calendar-sync`) to try that route. `data/company.json` now holds an `escalation_paths` entry per reason code (which team, how soon a first reply), included in the pack as `if_flagged_goes_to`.
+The pack lists open incidents (`diagnostics`, from the database). An incident on the ticket's own component already routes the ticket to a person (`OUTAGE`) before the model is asked, so the model sees only incidents on other components, as context. In the MCP server `triage_ticket` takes an optional `open_incident` (for example `calendar-sync`) to try that route. `data/company.json` holds an `escalation_paths` entry per reason code (which team, how soon a first reply), included in the pack as `if_flagged_goes_to`.

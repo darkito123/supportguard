@@ -29,7 +29,7 @@ from app.company import load_company
 from app.db import connect, init_db
 from app.governance import lint, load_metadata
 from app.kb import load_articles
-from app.model_stage import assemble_reply, build_context_pack, check_reply_body
+from app.model_stage import assemble_reply, build_context_pack, check_reply_body, customer_text
 from app.retrieval import default_index
 from app.security import sign
 
@@ -81,9 +81,9 @@ TOOLS: List[Dict[str, Any]] = [
     {
         "name": "verify_reply",
         "description": "Check the reply you wrote for a ticket. Pass the same ticket, your reply_body (sentences, one "
-                       "per line, each ending with [KB-xxx], no greeting or closing) and your risk verdict. Returns "
-                       "whether the reply is grounded in the allowed sections, the problems if not, and the final "
-                       "draft with the standard greeting and closing. A 'suspicious' verdict turns the ticket into an "
+                       "per line, each ending with [KB-xxx], blank line between paragraphs, no greeting or closing) and your risk verdict. Returns "
+                       "whether the reply is grounded in the allowed sections, the problems if not, the final "
+                       "draft for the reviewer (with markers) and the customer copy (no markers, with greeting and closing). A 'suspicious' verdict turns the ticket into an "
                        "escalation. Nothing is sent: a person reviews every reply.",
         "inputSchema": {"type": "object", "properties": {
             "subject": {"type": "string"},
@@ -204,6 +204,7 @@ def verify_reply(subject: str, body: str, reply_body: str, risk: str = "none", r
                 "first_draft_still_valid": case["draft"]}
     return {"ok": True, "decision": "answer", "reason": None, "problems": [], "sections_cited": check.citations,
             "final_draft": assemble_reply(check.lines),
+            "customer_copy": customer_text(check.lines),
             "note": "Grounding check passed. This check is weaker than the verbatim one: a person must still read it."}
 
 

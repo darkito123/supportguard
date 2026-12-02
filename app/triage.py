@@ -108,6 +108,7 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
     draft = validation = None
     downgrade_note = None
     model_info = None
+    copy_override = None
     if route.action == "answer":
         draft = write_draft(question, best.id)
         steps.append(_step("draft", "Draft the answer", "done",
@@ -136,6 +137,7 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
                                    "The model wrote the reply and it passed the grounding check.",
                                    {"sections cited": outcome.citations}))
                 draft, validation = outcome.reply, Validation(True, [], outcome.citations)
+                copy_override = outcome.customer_copy
             elif outcome.status == "flagged":
                 steps.append(_step("model", "Model: write the final reply", "failed", outcome.detail))
                 downgrade_note = outcome.detail + " No draft is offered; a person decides."
@@ -160,7 +162,7 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
     case_file = build_case_file(
         subject=row["subject"], body=row["body"], customer_id=row["customer_id"], tier=row["customer_tier"],
         route=route, diagnostics=diag, hits=hits, draft=draft, validation=validation,
-        downgrade_note=downgrade_note, coverage=coverage,
+        downgrade_note=downgrade_note, coverage=coverage, copy_override=copy_override,
     )
     if model_info is not None:
         case_file["model_stage"] = model_info

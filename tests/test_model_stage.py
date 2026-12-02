@@ -108,9 +108,10 @@ def test_known_limit_a_wrong_claim_in_the_sections_own_words_passes():
     assert ms.check_reply_body(flipped, SECTIONS).ok
 
 
-def test_assembled_reply_has_the_fixed_greeting_and_closing():
+def test_assembled_reply_has_the_configured_greeting_and_closing():
+    style = ms.load_style()
     text = ms.assemble_reply(ms.check_reply_body(GOOD, SECTIONS).lines)
-    assert text.startswith(ms.GREETING) and text.endswith(ms.CLOSING)
+    assert text.startswith(style["greeting"]) and text.endswith(style["closing"])
 
 
 # ---- judging what a model returns ----
@@ -240,7 +241,9 @@ def test_mcp_triage_returns_a_context_pack_only_for_an_answer():
 
 def test_verify_reply_passes_a_grounded_reply_and_returns_the_final_draft():
     out = m.verify_reply(SUBJECT, BODY, GOOD)
-    assert out["ok"] and out["final_draft"].startswith(ms.GREETING) and out["final_draft"].endswith(ms.CLOSING)
+    style = ms.load_style()
+    assert out["ok"] and out["final_draft"].startswith(style["greeting"]) and out["final_draft"].endswith(style["closing"])
+    assert "[KB-" in out["final_draft"] and "[KB-" not in out["customer_copy"]
     assert out["sections_cited"] == ["KB-204"]
 
 
@@ -274,3 +277,84 @@ def test_an_open_incident_on_the_ticket_component_sends_it_to_a_person():
 def test_the_verify_tool_is_listed_and_documented():
     tools = {t["name"]: t for t in m.TOOLS}
     assert "verify_reply" in tools and "reply_body" in tools["verify_reply"]["inputSchema"]["required"]
+
+
+# ---- audience, style and the customer copy ----
+
+def test_only_customer_audience_sections_reach_the_model(monkeypatch):
+    real = ms.load_metadata()
+    patched = {k: dict(v, audience="internal") if k == "KB-204" else v for k, v in real.items()}
+    monkeypatch.setattr(ms, "load_metadata", lambda: patched)
+    pack = ms.build_context_pack(subject=SUBJECT, body=BODY, plan="pro", action="answer", reason=None,
+                                 open_incidents=[], first_draft=None)
+    assert "KB-204" not in {s["id"] for s in pack["sections"]}
+    assert all(real[s["id"]]["audience"] == "customer" for s in pack["sections"])
+
+
+def test_a_section_without_metadata_is_treated_as_not_for_customers(monkeypatch):
+    real = ms.load_metadata()
+    monkeypatch.setattr(ms, "load_metadata", lambda: {k: v for k, v in real.items() if k != "KB-204"})
+    pack = ms.build_context_pack(subject=SUBJECT, body=BODY, plan="pro", action="answer", reason=None,
+                                 open_incidents=[], first_draft=None)
+    assert "KB-204" not in {s["id"] for s in pack["sections"]}
+
+
+def test_the_pack_carries_the_style_rules_and_the_style_file_is_well_formed():
+    pack = ms.build_context_pack(subject=SUBJECT, body=BODY, plan="pro", action="answer", reason=None,
+                                 open_incidents=[], first_draft=None)
+    style = ms.load_style()
+    assert pack["style"]["rules"] == style["rules"] and len(style["rules"]) >= 5
+    assert style["greeting"].startswith("Hello") and "Orbitly Support" in style["closing"]
+    assert "manual" not in style["greeting"].lower() and "KB-" not in style["greeting"] + style["closing"]
+
+
+@pytest.mark.parametrize("extra", ["Hi there!", "Dear customer,", "Kind regards", "Best regards, Sam", "Sincerely"])
+def test_the_model_may_not_add_its_own_greeting_or_sign_off(extra):
+    assert not ms.check_reply_body(f"{extra}\n{GOOD}", SECTIONS).ok
+    assert not ms.check_reply_body(f"{GOOD}\n{extra}", SECTIONS).ok
+
+
+TWO_PARAGRAPHS = ("Changes are synchronised every 15 minutes. [KB-204]\n\n"
+                  "If you would like it sooner, an Owner or Admin can start a synchronisation. [KB-205]")
+
+
+def test_paragraph_breaks_are_kept_in_both_versions():
+    g = ms.check_reply_body(TWO_PARAGRAPHS, SECTIONS)
+    assert g.ok and g.lines == ["Changes are synchronised every 15 minutes. [KB-204]", "",
+                                "If you would like it sooner, an Owner or Admin can start a synchronisation. [KB-205]"]
+    reviewer = ms.assemble_reply(g.lines)
+    customer = ms.customer_text(g.lines)
+    assert "[KB-204]" in reviewer and "\n\nIf you would like" in reviewer
+    assert "[KB-" not in customer and "every 15 minutes.\n\nIf you would like it sooner" in customer
+
+
+def test_sentences_in_the_same_paragraph_join_into_one_line_for_the_customer():
+    customer = ms.customer_text(ms.check_reply_body(GOOD, SECTIONS).lines)
+    assert "Microsoft Outlook calendars. Changes are synchronised" in customer and "[KB-" not in customer
+    style = ms.load_style()
+    assert customer.startswith(style["greeting"]) and customer.endswith(style["closing"])
+
+
+def test_the_customer_copy_never_shows_a_marker_or_the_manual(conn):
+    result = run(conn, SUBJECT, BODY, Fake(ok_output(TWO_PARAGRAPHS)))
+    copy = result["case_file"]["customer_copy"]
+    assert "[KB" not in copy and "manual" not in copy.lower()
+    assert "[KB-204]" in result["case_file"]["draft"]
+
+
+def test_verify_reply_returns_a_customer_copy_with_paragraphs():
+    out = m.verify_reply(SUBJECT, BODY, TWO_PARAGRAPHS)
+    assert out["ok"] and "[KB" not in out["customer_copy"] and "\n\nIf you would like it sooner" in out["customer_copy"]
+
+
+def test_a_merged_sentence_that_removes_repetition_passes_the_check():
+    """The guard must not stand in the way of a better answer: merging two overlapping facts is allowed."""
+    merged = ("Changes in a connected Google Calendar are synchronised every 15 minutes, "
+              "so a change can take up to 15 minutes to appear in Orbitly. [KB-204]")
+    assert ms.check_reply_body(merged, SECTIONS).ok
+
+
+def test_the_style_rules_ask_for_a_short_answer_without_repetition():
+    rules = " ".join(ms.load_style()["rules"]).lower()
+    assert "never say the same thing twice" in rules and "shortest" in rules
+    assert "never use it as a template" in ms.INSTRUCTIONS and "merge" in ms.INSTRUCTIONS.lower()
