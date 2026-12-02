@@ -1,4 +1,4 @@
-"""Thin FastAPI wrapper. All logic is in app/webhook.py and app/demo.py.
+"""Thin FastAPI wrapper. All logic is in app/webhook.py, app/api.py and app/demo.py.
 
 Run with:  WEBHOOK_SECRET=change-me uvicorn app.main:app --reload
 Then open http://localhost:8000 for the demo page.
@@ -11,6 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.cases import cases_view, load_cases
+from app.api import receive_and_triage
 from app.company import overview
 from app.db import connect, init_db
 from app.demo import run_demo
@@ -40,6 +41,21 @@ async def receive_ticket(request: Request) -> JSONResponse:
     conn = _open_db()
     try:
         status, body = handle_webhook(raw_body, request.headers.get("X-Signature"), conn, secret)
+    finally:
+        conn.close()
+    return JSONResponse(body, status_code=status)
+
+
+@app.post("/webhooks/tickets/triage")
+async def receive_and_triage_ticket(request: Request) -> JSONResponse:
+    """Same door as /webhooks/tickets, then the triage: the case file comes back in the response."""
+    secret = os.environ.get("WEBHOOK_SECRET")
+    if not secret:
+        return NO_SECRET
+    raw_body = await request.body()
+    conn = _open_db()
+    try:
+        status, body = receive_and_triage(raw_body, request.headers.get("X-Signature"), conn, secret)
     finally:
         conn.close()
     return JSONResponse(body, status_code=status)

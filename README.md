@@ -6,7 +6,7 @@ SupportGuard sits in front of the support agent. It reads each ticket first, che
 
 It ships with an evaluation harness (34 example tickets plus held-out ticket files) that measures routing, citation precision and hallucination, so the guardrails are tested, not assumed. The first run on tickets nobody had tuned against passed only 9 of 22, and that result is kept in the repository next to the fixes it led to (see [Evaluation](#evaluation)).
 
-> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 296 tests. The language-model stage, tool connections (MCP) and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
+> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 304 tests. The language-model stage, tool connections (MCP) and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
 
 > All data in this repository is synthetic. The product ("Orbitly", a fictional B2B shift-scheduling SaaS), its customers and its tickets are invented. No employer data, tickets, prompts or code were used.
 
@@ -40,7 +40,7 @@ flowchart LR
 
 The eight stages, in order: receive, classify, history, rules, retrieve, draft, validate, hand-off. Drafting and validation are skipped for tickets that go to a person. Each stage's result is shown on the demo page.
 
-Webhook checks run in a fixed order: signature (`401`), JSON (`400`), schema (`422`), duplicate `event_id` (`200`, not stored twice), then store (`201`). In this MVP the webhook only stores the ticket; the triage runs from the demo page (`/api/triage`) or by calling `app/triage.py`. Returning the case file straight from the webhook is on the roadmap.
+Webhook checks run in a fixed order: signature (`401`), JSON (`400`), schema (`422`), duplicate `event_id` (`200`, not stored twice), then store (`201`). `POST /webhooks/tickets` only stores the ticket. `POST /webhooks/tickets/triage` does the same checks and then returns the case file in the response, which is the call a workflow tool makes (send the ticket, receive what the agent needs). A retry of the same `event_id` returns the same case file. The demo page uses its own route (`/api/triage`).
 
 | Area | What it does |
 |---|---|
@@ -61,14 +61,14 @@ A plain-language walkthrough of how the decision is made is in [`docs/how_it_wor
 Requirements: Python 3.10 or newer. No GPU, no cloud service, no database server (SQLite is built into Python). No API key: this version uses no language model.
 
 ```bash
-git clone https://github.com/<your-username>/supportguard.git
+git clone https://github.com/darkito123/supportguard.git
 cd supportguard
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python scripts/seed_db.py                             # synthetic customers, history, incidents
 export WEBHOOK_SECRET=demo-secret                     # Windows: set WEBHOOK_SECRET=demo-secret
 uvicorn app.main:app
-python -m pytest                                      # 296 tests
+python -m pytest                                      # 304 tests
 ```
 
 Then open **http://localhost:8000**. On Windows you can double-click `run_demo.bat` instead. The page has three tabs:
@@ -79,12 +79,16 @@ Then open **http://localhost:8000**. On Windows you can double-click `run_demo.b
 
 The demo page is for local use only: the server signs the request on behalf of the browser.
 
-Send a signed test ticket from the command line (the webhook stores it and answers `201`):
+Send a signed test ticket from the command line. The first command stores it (`201`); the second also returns the case file:
 
 ```bash
 WEBHOOK_SECRET=demo-secret python scripts/send_ticket.py examples/ticket_calendar_sync.json
 # 201 {"ticket_id": "T-10001", "status": "received"}
+WEBHOOK_SECRET=demo-secret python scripts/send_ticket.py examples/ticket_calendar_sync.json http://localhost:8000/webhooks/tickets/triage
+# 200 or 201 {"ticket_id": ..., "status": "triaged", "action": "answer", "case_file": {...}}
 ```
+
+The second call reuses the same `event_id` as the first, so it returns `already_received` with the same case file. Change `event_id` in the example file to see a fresh `triaged` response.
 
 An unsigned request is rejected with `401`:
 
@@ -204,6 +208,7 @@ supportguard/
 ├── app/
 │   ├── main.py            # FastAPI app: webhook endpoint and demo-page routes
 │   ├── webhook.py         # the door: signature, JSON, schema, duplicate, store
+│   ├── api.py             # door + triage in one call: the case file comes back in the response
 │   ├── models.py          # Pydantic ticket schema
 │   ├── security.py        # HMAC signing and verification
 │   ├── db.py              # SQLite connection and schema
@@ -235,7 +240,7 @@ supportguard/
 │   ├── results/           # reports of those runs, kept as they came out
 │   ├── holdout.py, run_evals.py
 ├── examples/, scripts/    # sample payload; seed_db, send_ticket, coverage tools
-└── tests/                 # 296 tests (pytest)
+└── tests/                 # 304 tests (pytest)
 ```
 
 ## Limitations
@@ -259,7 +264,7 @@ Planned, in this order:
 - [ ] **Language-model "understand" stage.** The model reads the ticket and proposes an outcome code (answerable from the manual / related but not in the manual / needs more information / out of scope), the right manual section, and whether two problems were asked. The rules stay as the floor: the model may only *add* escalations, and every sentence it drafts still goes through the citation validator. It is tested with a fake model, and measured on the same tickets as the rules, so the gain is a number
 - [ ] **Knowledge feedback from the model.** When the model sees that a question could have been answered if the manual documented it, it proposes the missing section as a draft for the owner to review, following the contributor guide. It only proposes: nothing enters the manual without an owner's review. Off by default, to limit cost
 - [ ] **A `needs more information` outcome.** Today a vague ticket is escalated as `LOW_CONFIDENCE` with a prepared message asking for details; it should have its own code
-- [ ] **Return the case file from the webhook**, so a workflow tool (for example n8n) can send tickets and receive the prepared case as JSON, with an email output as the first integration
+- [ ] **A workflow example for n8n**: trigger from a ticket source, call `/webhooks/tickets/triage`, write the case file back as an internal note or an email to the agent. The endpoint exists; the workflow is not built or shared yet
 - [ ] **Tools through MCP**, so the stage that understands a ticket can look things up (account state, status) with the tool's own documentation as context
 - [ ] A fresh, untouched set of held-out tickets, and one that includes tickets with two problems
 - [ ] Italian and other-language test tickets
