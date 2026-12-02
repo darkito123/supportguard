@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional
 
 from app.company import load_company, reason_by_code
 from app.draft import DECLINE_TEXT, customer_copy, section_texts
+from app.governance import load_metadata
 from app.messages import escalation, info_request
 from app.validator import Validation
 
@@ -39,6 +40,28 @@ def _sections(hits, only_first: bool) -> List[Dict[str, Any]]:
     return [{"id": h.id, "title": h.title, "score": h.score, "text": texts.get(h.id, "")} for h in chosen]
 
 
+def knowledge_feedback(coverage, hits) -> Optional[Dict[str, Any]]:
+    """A candidate gap in the manual, or None.
+
+    When the closest section shares words with the ticket but the ticket also uses words the manual
+    never mentions, the manual MAY be missing something. Only a person can tell (the customer's own
+    word may simply be a name, like a city), so this is a prompt to look, never a claim.
+    """
+    if coverage is None or coverage.covered or coverage.reason != "unknown_terms" or not coverage.unknown or not hits:
+        return None
+    closest = hits[0].id
+    try:
+        owner = load_metadata().get(closest, {}).get("owner")
+    except (OSError, ValueError, KeyError):
+        owner = None
+    words = ", ".join(coverage.unknown)
+    text = (f"Possible gap: the customer used words the manual never mentions ({words}). "
+            f"The closest section is {closest} {hits[0].title}" + (f" (owner: {owner})" if owner else "") + ". "
+            "If this question will come again, consider adding or updating a section (docs/contributor_guide.md). "
+            "It may also be an ordinary word, such as a city name, and need no change.")
+    return {"closest_section": closest, "owner": owner, "words": list(coverage.unknown), "text": text}
+
+
 def build_case_file(
     *,
     subject: str,
@@ -51,6 +74,7 @@ def build_case_file(
     draft: Optional[str],
     validation: Optional[Validation],
     downgrade_note: Optional[str] = None,
+    coverage=None,
 ) -> Dict[str, Any]:
     reason = None
     if route.reason:
@@ -92,6 +116,9 @@ def build_case_file(
             subject=subject, body=body, customer_id=customer_id, tier=tier, reason=reason,
             evidence=case["evidence"], history=case["history"], sections=case["sections"],
             ask_for=case["ask_for"], note=downgrade_note)
+        feedback = knowledge_feedback(coverage, hits) if route.reason == "LOW_CONFIDENCE" else None
+        if feedback:
+            case["kb_feedback"] = feedback
         case["next_step"] = ("Decide or act yourself. Two optional drafts are ready: a message to ask the customer "
                              "for details, and a note for the next level with a suggested ticket.")
     else:

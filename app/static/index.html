@@ -471,7 +471,7 @@ function renderCaseFile(c) {
                    escalate: "For the agent: a brief, because a person has to decide",
                    refuse: "For the agent: a suggested decline to confirm" };
   wrap.appendChild(el("h3", "", titles[c.action]));
-  if (c.reason) wrap.appendChild(el("div", "meta", "Reason: " + c.reason.label + " (" + c.reason.code + "). " + c.reason.why));
+  if (c.reason && !c.brief) wrap.appendChild(el("div", "meta", "Reason: " + c.reason.label + " (" + c.reason.code + "). " + c.reason.why));
   if (c.action === "answer") {
     wrap.appendChild(draftBox(c.draft));
     wrap.appendChild(el("div", "meta", "Citation check: " + (c.check.ok ? "passed. Every sentence is in the section it cites." : c.check.problems.join(" "))));
@@ -493,6 +493,7 @@ function renderCaseFile(c) {
       wrap.appendChild(el("div", "meta", "Optional message to the customer (edit, then send):"));
       wrap.appendChild(draftBox(c.customer_message));
     }
+    if (c.kb_feedback) wrap.appendChild(el("div", "meta", c.kb_feedback.text));
     if (c.escalation) {
       wrap.appendChild(el("div", "meta", "Optional note for the next level of support:"));
       wrap.appendChild(draftBox(c.escalation.message));

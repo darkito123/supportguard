@@ -6,7 +6,7 @@ SupportGuard sits in front of the support agent. It reads each ticket first, che
 
 It ships with an evaluation harness (34 example tickets plus held-out ticket files) that measures routing, citation precision and hallucination, so the guardrails are tested, not assumed. The first run on tickets nobody had tuned against passed only 9 of 22, and that result is kept in the repository next to the fixes it led to (see [Evaluation](#evaluation)).
 
-> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 294 tests. The language-model stage, tool connections (MCP) and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
+> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 296 tests. The language-model stage, tool connections (MCP) and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
 
 > All data in this repository is synthetic. The product ("Orbitly", a fictional B2B shift-scheduling SaaS), its customers and its tickets are invented. No employer data, tickets, prompts or code were used.
 
@@ -50,6 +50,7 @@ Webhook checks run in a fixed order: signature (`401`), JSON (`400`), schema (`4
 | Retrieval | Pure-Python BM25 over the manual, chunked by section ID, plus a coverage check that holds back questions the manual does not really cover |
 | Citation enforcement | An independent validator: every sentence must carry a `[KB-xxx]` tag, the section must exist, and the sentence must be found in it. A failed check turns the answer into an escalation |
 | Prepared messages | Template messages for the agent: ask the customer for information, escalation note and suggested ticket, polite decline. Wording follows [`docs/style_guide.md`](docs/style_guide.md) |
+| Knowledge feedback | When a ticket is held back because it uses words the manual never mentions, the case file names the closest section and its owner as a *possible* gap, for the owner to judge. No model, no automatic edit |
 | Knowledge governance | Every manual section has an owner, audience, sensitivity and review interval (`data/kb/metadata.json`). `scripts/lint_kb.py` reports missing data, overdue reviews, vague or over-long text and near-duplicate content. Standard: [`docs/knowledge_standard.md`](docs/knowledge_standard.md); how to contribute without code: [`docs/contributor_guide.md`](docs/contributor_guide.md) |
 | Evaluation | `evals/run_evals.py` runs example and held-out tickets and writes a metrics report |
 
@@ -67,7 +68,7 @@ pip install -r requirements.txt
 python scripts/seed_db.py                             # synthetic customers, history, incidents
 export WEBHOOK_SECRET=demo-secret                     # Windows: set WEBHOOK_SECRET=demo-secret
 uvicorn app.main:app
-python -m pytest                                      # 294 tests
+python -m pytest                                      # 296 tests
 ```
 
 Then open **http://localhost:8000**. On Windows you can double-click `run_demo.bat` instead. The page has three tabs:
@@ -234,7 +235,7 @@ supportguard/
 │   ├── results/           # reports of those runs, kept as they came out
 │   ├── holdout.py, run_evals.py
 ├── examples/, scripts/    # sample payload; seed_db, send_ticket, coverage tools
-└── tests/                 # 294 tests (pytest)
+└── tests/                 # 296 tests (pytest)
 ```
 
 ## Limitations
@@ -256,6 +257,7 @@ Built (MVP): webhook door, SQL diagnostics, rules, BM25 search with coverage che
 Planned, in this order:
 
 - [ ] **Language-model "understand" stage.** The model reads the ticket and proposes an outcome code (answerable from the manual / related but not in the manual / needs more information / out of scope), the right manual section, and whether two problems were asked. The rules stay as the floor: the model may only *add* escalations, and every sentence it drafts still goes through the citation validator. It is tested with a fake model, and measured on the same tickets as the rules, so the gain is a number
+- [ ] **Knowledge feedback from the model.** When the model sees that a question could have been answered if the manual documented it, it proposes the missing section as a draft for the owner to review, following the contributor guide. It only proposes: nothing enters the manual without an owner's review. Off by default, to limit cost
 - [ ] **A `needs more information` outcome.** Today a vague ticket is escalated as `LOW_CONFIDENCE` with a prepared message asking for details; it should have its own code
 - [ ] **Return the case file from the webhook**, so a workflow tool (for example n8n) can send tickets and receive the prepared case as JSON, with an email output as the first integration
 - [ ] **Tools through MCP**, so the stage that understands a ticket can look things up (account state, status) with the tool's own documentation as context

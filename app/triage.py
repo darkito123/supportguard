@@ -136,7 +136,7 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
     case_file = build_case_file(
         subject=row["subject"], body=row["body"], customer_id=row["customer_id"], tier=row["customer_tier"],
         route=route, diagnostics=diag, hits=hits, draft=draft, validation=validation,
-        downgrade_note=downgrade_note,
+        downgrade_note=downgrade_note, coverage=coverage,
     )
     steps.append(_step("handoff", "Hand to the agent", "done",
                        {"answer": "Case file ready: draft reply with citations.",

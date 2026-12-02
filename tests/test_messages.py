@@ -118,3 +118,29 @@ def test_every_example_case_file_has_the_right_messages():
         else:
             assert "escalation" not in cf and "customer_message" not in cf
     assert all(seen.values()), seen
+
+
+def test_knowledge_feedback_only_for_unknown_words_and_names_the_owner():
+    from types import SimpleNamespace as NS
+    from app.handoff import knowledge_feedback
+    hit = NS(id="KB-206", title="Time zone handling")
+    gap = NS(covered=False, reason="unknown_terms", unknown=["lisbon", "remote"])
+    fb = knowledge_feedback(gap, [hit])
+    assert fb["closest_section"] == "KB-206" and fb["owner"] == "Scheduling" and fb["words"] == ["lisbon", "remote"]
+    assert "may also be an ordinary word" in fb["text"] and "lisbon, remote" in fb["text"]
+    assert knowledge_feedback(NS(covered=True, reason="ok", unknown=[]), [hit]) is None
+    assert knowledge_feedback(NS(covered=False, reason="no_match", unknown=["x"]), [hit]) is None
+    assert knowledge_feedback(gap, []) is None
+    assert knowledge_feedback(None, [hit]) is None
+
+
+def test_ac06_page_data_carries_the_feedback():
+    from app.cases import find_case
+    from app.db import connect, init_db
+    from app.demo import run_demo
+    case = find_case("AC-06")
+    conn = connect(":memory:")
+    init_db(conn)
+    _, result = run_demo(conn, "s", {"case_id": "AC-06", **case["input"]})
+    fb = result["case_file"]["kb_feedback"]
+    assert fb["closest_section"] == "KB-206" and "lisbon" in fb["words"]
