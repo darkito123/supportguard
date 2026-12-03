@@ -507,3 +507,16 @@ def test_an_information_request_ends_with_its_own_closing_not_the_answer_closing
     assert out["customer_copy"].endswith(ms.load_style()["info_closing"]) and "hope this helps" not in out["customer_copy"]
     answer = m.verify_reply(SUBJECT, BODY, GOOD)
     assert answer["customer_copy"].endswith(ms.load_style()["closing"])
+
+
+def test_digits_inside_a_word_are_not_numbers():
+    # found by trying the n8n documentation: "n8n" was read as the number 8 and the reply was rejected
+    section = "n8n sends the redirect to your credential panel. Use OAuth2 and turn on 2FA first."
+    for sentence in ["Please use n8n to sign in.", "Use OAuth2 and turn on 2FA first.", "Your n8n credential panel has it."]:
+        assert "does not appear" not in (ms._sentence_support(sentence, section) or ""), sentence
+
+
+def test_a_real_number_is_still_checked_next_to_the_product_name():
+    section = "n8n retries a failed call every 15 minutes."
+    assert ms._sentence_support("n8n retries a failed call every 15 minutes.", section) is None
+    assert "5" in ms._sentence_support("n8n retries a failed call every 5 minutes.", section)

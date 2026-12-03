@@ -54,7 +54,8 @@ from app.profile import STYLE_FILE
 MAX_SECTIONS_IN_PACK = 3
 MIN_SUPPORT = 0.7                       # share of a sentence's words that must be found in the cited section
 _CITATION = re.compile(r"\[(KB-\d+)\]")
-_FACT = re.compile(r"https?://\S+|[\w.+-]+@[\w-]+\.[\w.-]+|\d+(?:[.,:]\d+)*")
+# A number is digits on their own. Digits inside a word ("n8n", "OAuth2", "2FA", "9am") are part of that word.
+_FACT = re.compile(r"https?://\S+|[\w.+-]+@[\w-]+\.[\w.-]+|(?<![A-Za-z0-9_])\d+(?:[.,:]\d+)*(?![A-Za-z_])")
 _PLAN_NAMES = ("starter", "pro", "business", "enterprise")
 _GREETING_OR_CLOSING = re.compile(r"^\s*(hello|hi|dear)\b|\b(kind|best|warm)\s+regards\b|\bsincerely\b", re.I | re.M)
 _PARAGRAPH_BREAK = re.compile(r"^\s*\n\s*\n")

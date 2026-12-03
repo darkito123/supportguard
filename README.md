@@ -6,7 +6,7 @@ SupportGuard sits in front of the support agent. It reads each ticket first, che
 
 It ships with an evaluation harness (34 example tickets plus held-out ticket files) that measures routing, citation precision and hallucination, so the guardrails are tested, not assumed. The first run on tickets nobody had tuned against passed only 9 of 22, and that result is kept in the repository next to the fixes it led to (see [Evaluation](#evaluation)).
 
-> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 402 tests. It also runs as an MCP server, so an AI assistant can search the manual, read sections, check freshness and triage a ticket (see [Use it from an AI assistant](#use-it-from-an-ai-assistant-mcp)). A model stage that writes the reply behind a guard exists (see [The model stage](#the-model-stage-an-ai-writes-the-reply-supportguard-controls-it)), but it was tested with stand-in models and run by hand with Claude Desktop, not measured. The model that reads the ticket and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
+> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 404 tests. It also runs as an MCP server, so an AI assistant can search the manual, read sections, check freshness and triage a ticket (see [Use it from an AI assistant](#use-it-from-an-ai-assistant-mcp)). A model stage that writes the reply behind a guard exists (see [The model stage](#the-model-stage-an-ai-writes-the-reply-supportguard-controls-it)), but it was tested with stand-in models and run by hand with Claude Desktop, not measured. The model that reads the ticket and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
 
 > All data in this repository is synthetic. The product ("Orbitly", a fictional B2B shift-scheduling SaaS), its customers and its tickets are invented. No employer data, tickets, prompts or code were used.
 
@@ -68,7 +68,7 @@ pip install -r requirements.txt
 python scripts/seed_db.py                             # synthetic customers, history, incidents
 export WEBHOOK_SECRET=demo-secret                     # Windows: set WEBHOOK_SECRET=demo-secret
 uvicorn app.main:app
-python -m pytest                                      # 402 tests
+python -m pytest                                      # 404 tests
 ```
 
 Then open **http://localhost:8000**. On Windows you can double-click `run_demo.bat` instead. The page has three tabs:
@@ -271,7 +271,7 @@ supportguard/
 │   ├── results/           # reports of those runs, kept as they came out
 │   ├── holdout.py, run_evals.py
 ├── examples/, scripts/    # sample payload, made-up n8n tickets; seed_db, send_ticket, import_kb, try_kb, coverage tools, model_demo
-└── tests/                 # 402 tests (pytest)
+└── tests/                 # 404 tests (pytest)
 ```
 
 ## Limitations
