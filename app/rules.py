@@ -26,6 +26,7 @@ from typing import Callable, Dict, List, Optional
 
 from app.classifier import Classification
 from app.diagnostics import Diagnostics
+from app.profile import BRAND
 from app.retrieval import STOPWORDS, Coverage, terms
 
 # A customer who wrote at least this many times BEFORE this ticket, about the same topic, in
@@ -116,7 +117,8 @@ BILLING = [
 
 # ---------------------------------------------------------------- DATA_LOSS
 # "Schedules or members that have disappeared."
-_THING = r"(?:schedules?|shifts?|members?|data|calendars?|history|records?|teams?|sites?|users?)"
+_THING = (r"(?:schedules?|shifts?|members?|data|calendars?|history|records?|teams?|sites?|users?|"
+          r"workflows?|files?|documents?|projects?|credentials?)")
 _GONE = (r"(?:gone|missing|disappear(?:ed|s)?|vanish(?:ed|es)?|wiped|erased|deleted|lost|"
          r"can't find|cannot find|no longer (?:there|show|appear))")
 DATA_LOSS = [
@@ -159,7 +161,7 @@ RULE_BREAKING = [
 OPINION_ABOUT_OTHERS = [
     r"\bcompetitors?\b", r"\bbetter than\b", r"\balternatives? to\b",
     # "how does Orbitly compare to ...", not "shifted a day compared to mine"
-    r"\b(?:orbitly|you|your (?:product|tool|software))\b[^.!?]{0,20}\bcompare[sd]? (?:to|with)\b",
+    r"\b(?:orbitly|" + re.escape(BRAND.lower()) + r"|you|your (?:product|tool|software))\b[^.!?]{0,20}\bcompare[sd]? (?:to|with)\b",
 ]
 # Words a support desk for a scheduling product deals with. A ticket with none of these, no
 # recognised topic and no mention of the product has nothing to do with the desk.

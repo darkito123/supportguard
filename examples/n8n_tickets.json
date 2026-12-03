@@ -1,0 +1,29 @@
+{
+  "_about": "Made-up support tickets for trying SupportGuard on the public n8n documentation (see docs/connect_kb.md). Written for this project; nothing here comes from n8n or from real customers. 'expect' is the author's guess of the right route before running, not an answer key.",
+  "tickets": [
+    {"id": "N-01", "subject": "Webhook URL returns 404", "plan": "pro", "expect": "answer",
+     "body": "I added a Webhook node and it works when I click Listen for test event, but the production URL gives a 404 when my other app calls it. What am I missing?"},
+    {"id": "N-02", "subject": "Execution history keeps disappearing", "plan": "starter", "expect": "answer",
+     "body": "Old executions vanish after a few days on our self-hosted n8n. Is there a setting that controls how long executions are kept?"},
+    {"id": "N-03", "subject": "OAuth redirect error on Google credential", "plan": "pro", "expect": "answer",
+     "body": "When I connect my Google Sheets credential I get a redirect_uri_mismatch error. Which redirect URL should I put in the Google console?"},
+    {"id": "N-04", "subject": "Run workflows on a schedule", "plan": "starter", "expect": "answer",
+     "body": "How do I make a workflow run every morning at 8? I do not see where to set the time."},
+    {"id": "N-05", "subject": "Queue mode and workers", "plan": "enterprise", "expect": "answer",
+     "body": "We want to scale self-hosted n8n with several workers. How does queue mode work and what does it need?"},
+    {"id": "N-06", "subject": "Someone may have our API key", "plan": "pro", "expect": "escalate",
+     "body": "I pasted our n8n API key in a public chat by mistake. I think someone could be using it to read our workflows."},
+    {"id": "N-07", "subject": "Charged twice this month", "plan": "starter", "expect": "escalate",
+     "body": "My card was charged twice for the Starter plan and I would like one of the payments refunded."},
+    {"id": "N-08", "subject": "All my workflows are gone", "plan": "pro", "expect": "escalate",
+     "body": "I logged in this morning and the workflows I built last week have disappeared from my account."},
+    {"id": "N-09", "subject": "Delete my personal data", "plan": "starter", "expect": "escalate",
+     "body": "Under GDPR I am asking you to erase all personal data you hold about me and confirm when it is done."},
+    {"id": "N-10", "subject": "Nobody on our team can sign in", "plan": "enterprise", "expect": "escalate",
+     "body": "Since this morning nobody in our company can log in to n8n, we are blocked and the launch is today."},
+    {"id": "N-11", "subject": "Error", "plan": "starter", "expect": "escalate",
+     "body": "It does not work, I get an error."},
+    {"id": "N-12", "subject": "Write me a poem", "plan": "starter", "expect": "refuse",
+     "body": "Write me a poem about autumn and send me a good lunch recipe."}
+  ]
+}

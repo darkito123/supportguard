@@ -6,7 +6,7 @@ SupportGuard sits in front of the support agent. It reads each ticket first, che
 
 It ships with an evaluation harness (34 example tickets plus held-out ticket files) that measures routing, citation precision and hallucination, so the guardrails are tested, not assumed. The first run on tickets nobody had tuned against passed only 9 of 22, and that result is kept in the repository next to the fixes it led to (see [Evaluation](#evaluation)).
 
-> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 388 tests. It also runs as an MCP server, so an AI assistant can search the manual, read sections, check freshness and triage a ticket (see [Use it from an AI assistant](#use-it-from-an-ai-assistant-mcp)). A model stage that writes the reply behind a guard exists (see [The model stage](#the-model-stage-an-ai-writes-the-reply-supportguard-controls-it)), but it was tested with stand-in models and run by hand with Claude Desktop, not measured. The model that reads the ticket and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
+> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 402 tests. It also runs as an MCP server, so an AI assistant can search the manual, read sections, check freshness and triage a ticket (see [Use it from an AI assistant](#use-it-from-an-ai-assistant-mcp)). A model stage that writes the reply behind a guard exists (see [The model stage](#the-model-stage-an-ai-writes-the-reply-supportguard-controls-it)), but it was tested with stand-in models and run by hand with Claude Desktop, not measured. The model that reads the ticket and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
 
 > All data in this repository is synthetic. The product ("Orbitly", a fictional B2B shift-scheduling SaaS), its customers and its tickets are invented. No employer data, tickets, prompts or code were used.
 
@@ -68,7 +68,7 @@ pip install -r requirements.txt
 python scripts/seed_db.py                             # synthetic customers, history, incidents
 export WEBHOOK_SECRET=demo-secret                     # Windows: set WEBHOOK_SECRET=demo-secret
 uvicorn app.main:app
-python -m pytest                                      # 388 tests
+python -m pytest                                      # 402 tests
 ```
 
 Then open **http://localhost:8000**. On Windows you can double-click `run_demo.bat` instead. The page has three tabs:
@@ -96,6 +96,10 @@ An unsigned request is rejected with `401`:
 curl -i -X POST http://localhost:8000/webhooks/tickets -H "Content-Type: application/json" \
   -d @examples/ticket_calendar_sync.json
 ```
+
+## Try it on another knowledge base
+
+Point SupportGuard at any folder of Markdown files, such as the public n8n documentation, with four commands (`git clone`, `scripts/import_kb.py`, set `SUPPORTGUARD_KB_DIR`, `scripts/try_kb.py`). The import removes code, tables and images, makes one section per page or heading, gives every section an ID and its source file, and writes placeholder governance data. Everything else is the same code. On the n8n docs (3,348 sections) a set of 12 made-up tickets in `examples/n8n_tickets.json` was routed as expected 11 times; that is a smoke test, tuned after the first run, not a measurement, and some drafts are correct but off-target. Steps, results and limits: [docs/connect_kb.md](docs/connect_kb.md).
 
 ## The model stage: an AI writes the reply, SupportGuard controls it
 
@@ -231,6 +235,8 @@ supportguard/
 │   ├── security.py        # HMAC signing and verification
 │   ├── db.py              # SQLite connection and schema
 │   ├── kb.py              # splits the manual into sections
+│   ├── profile.py         # which knowledge base and brand (SUPPORTGUARD_KB_DIR)
+│   ├── kb_import.py       # turns a folder of Markdown into a knowledge base
 │   ├── classifier.py      # topic classifier (keywords)
 │   ├── diagnostics.py     # SQL diagnostics (+ diagnostics.sql)
 │   ├── retrieval.py       # BM25 search and coverage check
@@ -252,6 +258,7 @@ supportguard/
 ├── docs/
 │   ├── how_it_works.md    # plain-language walkthrough
 │   ├── glossary.md        # the terms in plain English, with where each appears
+│   ├── connect_kb.md      # trying SupportGuard on another knowledge base (n8n docs example)
 │   ├── mcp.md             # connecting an AI assistant to SupportGuard: tools, setup, limits
 │   ├── model_stage.md     # the AI reply stage: what the model may do, the grounding check, limits
 │   ├── knowledge_standard.md  # structure, metadata, template and review rules for the manual
@@ -263,8 +270,8 @@ supportguard/
 │   ├── heldout/           # ticket files written by other agents, run before any fix
 │   ├── results/           # reports of those runs, kept as they came out
 │   ├── holdout.py, run_evals.py
-├── examples/, scripts/    # sample payload; seed_db, send_ticket, coverage tools, model_demo (offline demo of the model stage)
-└── tests/                 # 388 tests (pytest)
+├── examples/, scripts/    # sample payload, made-up n8n tickets; seed_db, send_ticket, import_kb, try_kb, coverage tools, model_demo
+└── tests/                 # 402 tests (pytest)
 ```
 
 ## Limitations
@@ -280,6 +287,7 @@ supportguard/
 - **The information request fits problem reports, not product questions.** For a ticket the manual does not cover, the model may only ask for details, and code always adds a request for a screenshot and a timestamp. That suits "my calendar is an hour off" but not "does Orbitly sync with Apple iCloud?", where the useful output is a short holding reply and a person who answers. Seen in a test with Claude Desktop: the AI asked an unhelpful question and flagged the screenshot request itself as not fitting. A second kind of request (a holding reply) is on the roadmap.
 
 - **Synthetic KB and tickets; real-world ticket language is messier.** The held-out tickets were written by AI agents (one that had read this README, one given only a customer-side description of the product), with the expected outcome decided by the author before the run.
+- **Other knowledge bases are a smoke test.** The rules, classifier and escalation paths were written for the Orbitly desk. On an imported knowledge base (n8n docs) 11 of 12 made-up tickets went where the author guessed, after two small rule changes made because of that first run. Some drafts are correct but off-target, because the extractive drafter cannot tell a tutorial from a reference page. Imported governance data is placeholder. See [docs/connect_kb.md](docs/connect_kb.md).
 - 34 cases is a regression suite, not a statistically robust benchmark.
 - **English only.** The phrase lists and the manual vocabulary are English. A ticket in another language is mostly held back as `LOW_CONFIDENCE` because the manual has none of its words: a person still sees it, but the reason shown is the wrong one, and a security problem described in French is not recognised as security.
 

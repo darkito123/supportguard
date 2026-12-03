@@ -35,6 +35,9 @@ from app.kb import load_articles
 K1 = 1.5            # how quickly repeating a word stops adding score
 B = 0.75            # how strongly long sections are penalised
 TITLE_BOOST = 2     # a word in a section title counts as if it appeared this many times
+# A question with fewer distinct topic words than this is too thin to call "covered" ("error", "seats"),
+# however well one word matches a title in a large manual.
+MIN_SPECIFIC_WORDS = 2
 MIN_SCORE = 5.0     # best BM25 score below this: almost nothing matched
 TOP_K = 3
 
@@ -154,7 +157,8 @@ class Index:
 
     def check_coverage(self, question: str, hits: Optional[List[Hit]] = None) -> Coverage:
         hits = hits if hits is not None else self.search(question)
-        if not hits or hits[0].score < self.min_score:
+        specific = {stem for stem, _ in terms(question, drop_filler=True)}
+        if not hits or hits[0].score < self.min_score or len(specific) < MIN_SPECIFIC_WORDS:
             best = hits[0].score if hits else 0.0
             return Coverage(False, "no_match",
                             "Almost none of the question's words appear in the manual.", best, [], [])

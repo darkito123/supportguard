@@ -13,8 +13,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List
 
-ROOT = Path(__file__).resolve().parent.parent
-MANUAL_FILE = ROOT / "data" / "kb" / "orbitly_manual.md"
+from app.profile import MANUAL_FILE  # the Orbitly manual, or the one in SUPPORTGUARD_KB_DIR
 
 # The first digit of the ID says which part of the manual a section belongs to.
 GROUPS = {
@@ -27,6 +26,8 @@ GROUPS = {
 }
 
 _HEADING = re.compile(r"^## (KB-\d+)\s+—\s+(.+?)\s*$", re.M)
+# Optional line right under a heading, written by scripts/import_kb.py:  <!-- group: Deploy | source: deploy/x.md -->
+_NOTE = re.compile(r"^\s*<!--\s*group:\s*(.*?)\s*\|\s*source:\s*(.*?)\s*-->\s*$", re.M)
 
 
 def load_articles(path: Path = MANUAL_FILE) -> Dict[str, Any]:
@@ -41,11 +42,16 @@ def load_articles(path: Path = MANUAL_FILE) -> Dict[str, Any]:
     for i, match in enumerate(headings):
         end = headings[i + 1].start() if i + 1 < len(headings) else len(text)
         kb_id = match.group(1)
+        body = text[match.end():end]
+        note = _NOTE.search(body.split("\n\n", 1)[0] if body.strip() else "")
+        if note:
+            body = body.replace(note.group(0), "", 1)
         articles.append({
             "id": kb_id,
             "title": match.group(2),
-            "group": GROUPS.get(kb_id[3], "Other"),
-            "paragraphs": _paragraphs(text[match.end():end]),
+            "group": note.group(1) if note else GROUPS.get(kb_id[3], "Other"),
+            "source": note.group(2) if note else None,
+            "paragraphs": _paragraphs(body),
         })
     return {"intro": intro, "articles": articles}
 

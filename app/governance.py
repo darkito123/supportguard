@@ -15,9 +15,10 @@ from datetime import date
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from app.kb import GROUPS, MANUAL_FILE, load_articles
+from app.kb import GROUPS, load_articles
+from app.profile import MANUAL_FILE, METADATA_FILE as _METADATA
 
-METADATA_FILE = MANUAL_FILE.parent / "metadata.json"
+METADATA_FILE = _METADATA
 
 REQUIRED_FIELDS = ["owner", "audience", "sensitivity", "last_reviewed", "review_every_days", "source_of_truth"]
 AUDIENCES = {"customer", "internal"}
@@ -64,7 +65,7 @@ def lint(today: Optional[date] = None, manual: Path = MANUAL_FILE, metadata: Pat
     seen_titles: Dict[str, str] = {}
     for a in articles:
         sid = a["id"]
-        if sid[3] not in GROUPS:
+        if a.get("source") is None and sid[3] not in GROUPS:   # imported sections carry their own group
             found.append(Finding("error", sid, "id-scheme", f"The first digit of the ID must be one of {sorted(GROUPS)}."))
         if len(a["title"]) > MAX_TITLE_CHARS:
             found.append(Finding("warning", sid, "title-length", f"Title is {len(a['title'])} characters; keep it under {MAX_TITLE_CHARS}."))

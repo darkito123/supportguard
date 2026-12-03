@@ -12,8 +12,10 @@ The wording follows docs/style_guide.md.
 """
 from typing import Any, Dict, List, Optional
 
+from app.profile import BRAND
+
 GREETING = "Hello,"
-CLOSING = "Orbitly Support"
+CLOSING = f"{BRAND} Support"
 
 # What to ask the customer, per reason, written for the customer. The agent-side list in
 # app/handoff.py (ASK_FOR) has the same keys and the same number of items, in the same order.
@@ -26,7 +28,7 @@ CUSTOMER_ASK: Dict[str, List[str]] = {
         "What happened since our last reply, with the date and time of your latest attempt",
     ],
     "DATA_LOSS": [
-        "The name of the schedule or person that disappeared, and when you last saw it",
+        "What disappeared (its name, and where you saw it), and when you last saw it",
     ],
     "BILLING_DISPUTE": [
         "The invoice number, or the date and amount of the charge",
@@ -55,7 +57,7 @@ NOTE_WHY = {
 }
 
 OUTAGE_NOTE = (
-    "This looks like a known issue. Updates are published on the Orbitly status page, "
+    f"This looks like a known issue. Updates are published on the {BRAND} status page, "
     "so that is the best place to follow progress."
 )
 

@@ -28,7 +28,7 @@ ASK_FOR = {
                        "One screenshot that shows it, and when it happened (date, time and time zone)"],
     "OUTAGE": ["Nothing: point the customer to the status page"],
     "REPEAT_CONTACT": ["What happened since the last answer, with the date and time of the latest attempt"],
-    "DATA_LOSS": ["The name of the schedule or person that disappeared, and when it was last seen"],
+    "DATA_LOSS": ["What disappeared (its name, and where it was seen), and when it was last seen"],
     "BILLING_DISPUTE": ["The invoice number or the date and amount of the charge"],
     "ENTERPRISE_PRIORITY": ["Who is affected, and by when the team needs it working"],
 }

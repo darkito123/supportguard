@@ -23,17 +23,18 @@ from functools import lru_cache
 from typing import Dict, List
 
 from app.kb import load_articles
+from app.profile import BRAND, DECLINE_TOPICS
 from app.retrieval import terms
 
 MAX_SENTENCES = 3
 
-GREETING = "Hello,\n\nThanks for contacting Orbitly support. Here is what our manual says:"
-CLOSING = "Please let us know if anything here is unclear.\n\nOrbitly Support"
+GREETING = f"Hello,\n\nThanks for contacting {BRAND} support. Here is what our manual says:"
+CLOSING = f"Please let us know if anything here is unclear.\n\n{BRAND} Support"
 
 DECLINE_TEXT = (
-    "Hello,\n\nThanks for getting in touch. This desk helps with questions about using Orbitly, "
-    "such as schedules, calendar sync, plans and the API, and this request is about something else. "
-    "If you have a question about Orbitly itself, we are glad to help.\n\nOrbitly Support"
+    f"Hello,\n\nThanks for getting in touch. This desk helps with questions about using {BRAND}, "
+    f"such as {DECLINE_TOPICS}, and this request is about something else. "
+    f"If you have a question about {BRAND} itself, we are glad to help.\n\n{BRAND} Support"
 )
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z(])")

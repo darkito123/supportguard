@@ -50,7 +50,7 @@ from app.draft import CLOSING, GREETING, section_texts
 from app.governance import load_metadata
 from app.retrieval import default_index, terms
 
-STYLE_FILE = Path(__file__).resolve().parent.parent / "data" / "style.json"
+from app.profile import STYLE_FILE
 MAX_SECTIONS_IN_PACK = 3
 MIN_SUPPORT = 0.7                       # share of a sentence's words that must be found in the cited section
 _CITATION = re.compile(r"\[(KB-\d+)\]")
