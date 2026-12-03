@@ -44,6 +44,8 @@ The check for an information request is different, because a question is not a c
 - a statement (a cause, a rule) still needs the full 70% support of its section, so "the difference is caused by daylight saving time" is rejected unless the section says it;
 - numbers and plan names must appear in the cited text; at least one question is required and at most four are allowed; no greeting, closing, screenshot or timestamp request.
 
+**Known limit:** the information request fits a problem report ("my calendar is an hour off"), where a screenshot and a timestamp help. It does not fit a product question the manual simply does not cover ("does Orbitly sync with Apple iCloud?"): the model still has to ask something, and the code still adds the evidence request. For that case the better output is a short holding reply and a person who answers. That second kind of request is not built.
+
 It is not run for a ticket the model itself flagged, and never for a security, billing, outage or other rule-based escalation.
 
 ## Style and the customer copy
