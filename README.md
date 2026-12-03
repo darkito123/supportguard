@@ -301,7 +301,7 @@ Planned, in this order:
 - [ ] **Knowledge feedback from the model.** When the model sees that a question could have been answered if the manual documented it, it proposes the missing section as a draft for the owner to review, following the contributor guide. It only proposes: nothing enters the manual without an owner's review. Off by default, to limit cost
 - [ ] **A holding reply for product questions the manual does not cover** (no screenshot request, a person answers), next to the information request for problem reports
 - [ ] **A `needs more information` outcome.** Today a vague ticket is escalated as `LOW_CONFIDENCE` with a prepared message asking for details; it should have its own code
-- [ ] **A workflow example for n8n**: trigger from a ticket source, call `/webhooks/tickets/triage`, write the case file back as an internal note or an email to the agent. The endpoint exists; the workflow is not built or shared yet
+- [ ] **Write the result back into the ticketing system.** An n8n workflow already sends tickets to `/webhooks/tickets/triage` and routes the result (`examples/n8n/`, run by hand once on n8n Cloud through a tunnel; see [docs/connect_kb.md](docs/connect_kb.md)). It stops at the routing: nothing is written into a real ticketing tool as an internal note or an e-mail to the agent
 - [ ] **Outside tools for the model.** SupportGuard already offers its own tools as an MCP server; this item is the other direction: the stage that understands a ticket calling outside tools (account state, status), with each tool's own documentation as context
 - [ ] A fresh, untouched set of held-out tickets, and one that includes tickets with two problems
 - [ ] Italian and other-language test tickets

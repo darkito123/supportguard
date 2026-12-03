@@ -44,6 +44,14 @@ Twelve made-up tickets in [`examples/n8n_tickets.json`](../examples/n8n_tickets.
 
 The n8n documentation is published under n8n's own licence (see `LICENSE.md` in their repository). Keep the copy on your computer and do not commit it: `kb_sources/` is in `.gitignore`. This repository contains only the importer and the made-up tickets.
 
+## Using it from n8n
+
+`examples/n8n/ticket_triage_workflow.json` is an n8n workflow you can paste onto a canvas (Ctrl+V). It takes five made-up tickets, signs each one (HMAC SHA256, the same signature the webhook checks), posts it to `/webhooks/tickets/triage`, and routes the result: answerable tickets go to a "Draft for the agent" step, the others to "Brief for a person". Set two things after pasting: the secret in the signing node (the same value as `WEBHOOK_SECRET`) and the address in the HTTP node.
+
+n8n Cloud cannot reach `localhost`, so for a test the server is exposed with a temporary tunnel (for example `cloudflared tunnel --url http://localhost:8000`). Close it afterwards: it is public. A local n8n needs no tunnel.
+
+**What was checked:** the workflow was run once by hand on n8n Cloud, through a tunnel to a local SupportGuard on the n8n documentation. A mistyped address made every call fail with `Method Not Allowed`; n8n still showed green ticks, because the HTTP node is set not to stop on errors. After the fix it ran. **What was not:** other n8n versions, a local n8n, and any real ticketing tool. The workflow stops at the routing.
+
 ## Connecting the ticket side
 
-Tickets come in the way they always did: a signed `POST` to `/webhooks/tickets/triage` returns the case file (see the README). For a quick test without a server, use `scripts/try_kb.py`. Writing the result back into a ticketing system is not built.
+Tickets come in the way they always did: a signed `POST` to `/webhooks/tickets/triage` returns the case file (see the README). For a quick test without a server, use `scripts/try_kb.py`. Writing the result back into a ticketing system is not built: the n8n workflow above ends at the routing.

@@ -1,0 +1,297 @@
+{
+  "name": "Ticket triage with SupportGuard",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "n1",
+      "name": "Run it",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const tickets = [\n  {\n    \"subject\": \"Webhook URL returns 404\",\n    \"plan\": \"pro\",\n    \"body\": \"I added a Webhook node and it works when I click Listen for test event, but the production URL gives a 404 when my other app calls it. What am I missing?\"\n  },\n  {\n    \"subject\": \"OAuth redirect error on Google credential\",\n    \"plan\": \"pro\",\n    \"body\": \"When I connect my Google Sheets credential I get a redirect_uri_mismatch error. Which redirect URL should I put in the Google console?\"\n  },\n  {\n    \"subject\": \"Someone may have our API key\",\n    \"plan\": \"pro\",\n    \"body\": \"I pasted our n8n API key in a public chat by mistake. I think someone could be using it to read our workflows.\"\n  },\n  {\n    \"subject\": \"Charged twice this month\",\n    \"plan\": \"starter\",\n    \"body\": \"My card was charged twice for the Starter plan and I would like one of the payments refunded.\"\n  },\n  {\n    \"subject\": \"Error\",\n    \"plan\": \"starter\",\n    \"body\": \"It does not work, I get an error.\"\n  }\n];\nreturn tickets.map(t => ({ json: t }));"
+      },
+      "id": "n2",
+      "name": "Made-up tickets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Build the exact text that gets signed. The same text must be sent as the request body.\nconst t = $input.item.json;\nconst event = {\n  event_id: 'n8n-' + Date.now() + '-' + $itemIndex,\n  ticket: { subject: t.subject, body: t.body, customer_tier: t.plan, channel: 'email' }\n};\nreturn { json: { payload: JSON.stringify(event) } };"
+      },
+      "id": "n3",
+      "name": "Build the request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.payload }}",
+        "dataPropertyName": "signature",
+        "secret": "PUT-YOUR-WEBHOOK-SECRET-HERE",
+        "encoding": "hex"
+      },
+      "id": "n4",
+      "name": "Sign it (HMAC SHA256)",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        660,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://PUT-YOUR-TUNNEL-HOST-HERE/webhooks/tickets/triage",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Signature",
+              "value": "=sha256={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.payload }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "n5",
+      "name": "SupportGuard: triage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "answer",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n6",
+      "name": "Can it be answered?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "ticket",
+              "value": "={{ $json.case_file.ticket.subject }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "for_the_agent",
+              "value": "Draft reply, every sentence cited. A person reviews and sends it.",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "customer_copy",
+              "value": "={{ $json.case_file.customer_copy }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "n7",
+      "name": "Draft for the agent",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1340,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b1",
+              "name": "ticket",
+              "value": "={{ $json.case_file.ticket.subject }}",
+              "type": "string"
+            },
+            {
+              "id": "b2",
+              "name": "for_the_agent",
+              "value": "={{ $json.headline }}",
+              "type": "string"
+            },
+            {
+              "id": "b3",
+              "name": "reason",
+              "value": "={{ $json.reason }}",
+              "type": "string"
+            },
+            {
+              "id": "b4",
+              "name": "message_to_customer",
+              "value": "={{ $json.case_file.customer_message }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "n8",
+      "name": "Brief for a person",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1340,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Ticket triage with SupportGuard\nMade-up tickets are signed, sent to SupportGuard (rules, search of the docs, cited draft), and routed.\nRules decide first, a person always decides last.\n\nSet the secret in *Sign it* and the address in *SupportGuard: triage* before running.",
+        "height": 180,
+        "width": 420
+      },
+      "id": "n9",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -60
+      ]
+    }
+  ],
+  "connections": {
+    "Run it": {
+      "main": [
+        [
+          {
+            "node": "Made-up tickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Made-up tickets": {
+      "main": [
+        [
+          {
+            "node": "Build the request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build the request": {
+      "main": [
+        [
+          {
+            "node": "Sign it (HMAC SHA256)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign it (HMAC SHA256)": {
+      "main": [
+        [
+          {
+            "node": "SupportGuard: triage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SupportGuard: triage": {
+      "main": [
+        [
+          {
+            "node": "Can it be answered?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can it be answered?": {
+      "main": [
+        [
+          {
+            "node": "Draft for the agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Brief for a person",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}
