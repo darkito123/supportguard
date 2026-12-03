@@ -446,6 +446,9 @@ def test_a_model_written_information_request_is_added_to_the_case_file(conn):
     assert result["decision"]["action"] == "escalate" and result["decision"]["reason"] == "LOW_CONFIDENCE"
     assert case["model_stage"]["status"] == "accepted" and "model" in ids(result)
     assert "- To check whether a time zone setting" in case["information_request"]["customer_copy"]
+    # code, not the model, adds the one request for a screenshot and a timestamp, in the reviewer copy and the customer copy
+    evidence = ms.load_style()["evidence_request"]
+    assert evidence in case["information_request"]["customer_copy"] and evidence in case["information_request"]["draft"]
     assert case["customer_message"]                                   # the standard request is still there
     assert "draft" not in case                                        # nothing answers the customer
 

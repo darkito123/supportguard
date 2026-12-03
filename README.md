@@ -6,7 +6,7 @@ SupportGuard sits in front of the support agent. It reads each ticket first, che
 
 It ships with an evaluation harness (34 example tickets plus held-out ticket files) that measures routing, citation precision and hallucination, so the guardrails are tested, not assumed. The first run on tickets nobody had tuned against passed only 9 of 22, and that result is kept in the repository next to the fixes it led to (see [Evaluation](#evaluation)).
 
-> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 388 tests. It also runs as an MCP server, so an AI assistant can search the manual, read sections, check freshness and triage a ticket (see [Use it from an AI assistant](#use-it-from-an-ai-assistant-mcp)). The language-model stage and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
+> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 388 tests. It also runs as an MCP server, so an AI assistant can search the manual, read sections, check freshness and triage a ticket (see [Use it from an AI assistant](#use-it-from-an-ai-assistant-mcp)). A model stage that writes the reply behind a guard exists (see [The model stage](#the-model-stage-an-ai-writes-the-reply-supportguard-controls-it)), but it was tested with stand-in models and run by hand with Claude Desktop, not measured. The model that reads the ticket and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
 
 > All data in this repository is synthetic. The product ("Orbitly", a fictional B2B shift-scheduling SaaS), its customers and its tickets are invented. No employer data, tickets, prompts or code were used.
 
@@ -58,7 +58,7 @@ A plain-language walkthrough of how the decision is made is in [`docs/how_it_wor
 
 ## Quickstart
 
-Requirements: Python 3.10 or newer. No GPU, no cloud service, no database server (SQLite is built into Python). No API key: this version uses no language model.
+Requirements: Python 3.10 or newer. No GPU, no cloud service, no database server (SQLite is built into Python). No API key: no language model is included. The model stage works with any model you plug in, for example an AI assistant connected through MCP.
 
 ```bash
 git clone https://github.com/darkito123/supportguard.git
@@ -99,13 +99,21 @@ curl -i -X POST http://localhost:8000/webhooks/tickets -H "Content-Type: applica
 
 ## The model stage: an AI writes the reply, SupportGuard controls it
 
-The core has no language model. The model stage adds one behind a guard: it receives a prepared **context pack** (the ticket, the plan, open incidents, the manual sections it may use, the first draft, the escalation path and the reply style rules), may write the reply in its own words, and may flag the ticket as suspicious. It runs only after the rules and the search have said "answer", so it can only turn an answer into an escalation, never the reverse. Its reply must pass a **grounding check**: every sentence cited, every cited section allowed, every number and plan name found in the section it cites. Only sections marked for customers can enter the pack, and the model writes the reply body only: code adds the greeting and closing (set in `data/style.json`) and produces a second copy with the citation markers removed, which is what the customer would read. For a vague ticket the manual does not cover (`LOW_CONFIDENCE`), the model may not answer: it may only write a tailored **information request** (what exactly happens, which sign-in method, which time zone), using the closest sections to ask relevant questions, with the same kind of check. A rejected reply is replaced by the first draft (or the standard request), and the trace says so. The check is weaker than the word-for-word citation check, and the model stage is tested with fake models only (no real model was connected). Details and limits: [docs/model_stage.md](docs/model_stage.md).
+The core has no language model. The model stage adds one behind a guard: it receives a prepared **context pack** (the ticket, the plan, open incidents, the manual sections it may use, the first draft, the escalation path and the reply style rules), may write the reply in its own words, and may flag the ticket as suspicious. It runs only after the rules and the search have said "answer", so it can only turn an answer into an escalation, never the reverse. Its reply must pass a **grounding check**: every sentence cited, every cited section allowed, every number and plan name found in the section it cites. Only sections marked for customers can enter the pack, and the model writes the reply body only: code adds the greeting and closing (set in `data/style.json`) and produces a second copy with the citation markers removed, which is what the customer would read. For a vague ticket the manual does not cover (`LOW_CONFIDENCE`), the model may not answer: it may only write a tailored **information request** (what exactly happens, which sign-in method, which time zone), using the closest sections to ask relevant questions, with the same kind of check. A rejected reply is replaced by the first draft (or the standard request), and the trace says so. The check is weaker than the word-for-word citation check, and the model stage is covered by unit tests with stand-in models. It was also run by hand with Claude Desktop as the model through MCP (an answer, information requests, and deliberately wrong replies that the guard refused). Nothing is measured, and the in-process `model=` path has not been connected to a real model. Details and limits: [docs/model_stage.md](docs/model_stage.md).
+
+```
+ticket -> door -> classifier -> rules -> BM25 search -> first draft
+       -> context pack: allowed sections, incidents, escalation path, style rules
+       -> model: risk check, then the reply (or an information request for a vague ticket)
+       -> grounding check -> reviewer copy (with citations) + customer copy (without)
+       -> a person reviews and sends
+```
 
 ## Use it from an AI assistant (MCP)
 
 SupportGuard can also run as an MCP server (Model Context Protocol, a standard way for an AI application to use outside tools). An assistant such as Claude Desktop can then use five tools: `search_manual`, `get_section`, `check_freshness`, `triage_ticket` (which also returns the context pack for an answer) and `verify_reply` (which checks the reply the assistant wrote). Nothing is changed or sent by any of them. Setup, the tools and their limits are in [docs/mcp.md](docs/mcp.md).
 
-It was checked by connecting it to Claude Desktop and running three requests: a search, a triage of a security ticket (escalated, no answer drafted) and a freshness check.
+It was checked by connecting it to Claude Desktop and running three requests: a search, a triage of a security ticket (escalated, no answer drafted) and a freshness check. The model stage was then run the same way: Claude Desktop wrote a reply from the context pack and `verify_reply` checked it (see [docs/model_stage.md](docs/model_stage.md)).
 
 ## Evaluation
 
@@ -267,7 +275,7 @@ supportguard/
 
 - **The drafter is extractive and uses one section.** It copies up to 3 sentences from the best-matching section, so a ticket that asks two things gets an answer to one of them, and a copied sentence can be correct and still not what the customer asked. The reply is stiff on purpose: it cannot say anything the manual does not say. The citation checker is independent of the drafter, but with this drafter it cannot fail (every sentence is copied from the section it cites). Its tests use hand-written bad drafts: a made-up ID, the wrong section, an uncited sentence, an invented sentence, one changed number. It checks exact text, so a drafter that rephrases would need a different check.
 
-- **The model stage is verified with stand-in models only.** The guard (grounding check, fall-back, never loosening a route) is tested, but no real language model was connected to the `model=` path, and the numbers in this README do not include it. The grounding check is lexical: it rejects invented numbers, plan names, sections and off-topic sentences, but a wrong claim made with the section's own words ("can" turned into "cannot") passes. A person reads every reply.
+- **The model stage is only lightly verified.** The guard (grounding check, fall-back, never loosening a route) is covered by unit tests with stand-in models, and a few tickets were run by hand with Claude Desktop as the model through MCP. No real model was connected to the in-process `model=` path, the quality of real replies is not measured, and the numbers in this README do not include this stage. The grounding check is lexical: it rejects invented numbers, plan names, sections and off-topic sentences, but a wrong claim made with the section's own words ("can" turned into "cannot") passes. A person reads every reply.
 
 - **The information request fits problem reports, not product questions.** For a ticket the manual does not cover, the model may only ask for details, and code always adds a request for a screenshot and a timestamp. That suits "my calendar is an hour off" but not "does Orbitly sync with Apple iCloud?", where the useful output is a short holding reply and a person who answers. Seen in a test with Claude Desktop: the AI asked an unhelpful question and flagged the screenshot request itself as not fitting. A second kind of request (a holding reply) is on the roadmap.
 
@@ -277,7 +285,7 @@ supportguard/
 
 ## Roadmap
 
-Built (MVP): webhook door, SQL diagnostics, rules, BM25 search with coverage check, extractive drafter, citation validator, case file with prepared messages, knowledge linter, MCP server (tools for AI assistants), model stage with grounding check (tested with fake models only), evaluation harness, demo page.
+Built (MVP): webhook door, SQL diagnostics, rules, BM25 search with coverage check, extractive drafter, citation validator, case file with prepared messages, knowledge linter, MCP server (tools for AI assistants), model stage with grounding check (unit-tested with stand-in models, run by hand with Claude Desktop), evaluation harness, demo page.
 
 Planned, in this order:
 

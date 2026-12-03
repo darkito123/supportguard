@@ -1,14 +1,14 @@
 # Orbitly reply style guide
 
 How SupportGuard writes for the support agent and for the customer. These are the rules the case-file
-text follows today, and the instructions a language-model drafter would get later. They are written
+text follows today. `data/style.json` holds a shorter, generic version of them, which the model stage gives to a model. They are written
 for this project, with Orbitly examples.
 
 ## 1. Facts and wording are separate
 
 Facts come only from the manual section that is cited. Wording (tone, order, politeness) is the
 only part that may vary. The current drafter copies sentences, so it varies nothing. A later
-language-model drafter may rephrase, and the citation checker then has to confirm that nothing was added.
+language model may rephrase, and its reply then goes through the grounding check in the model stage, which confirms that no number, plan or section was added (a weaker check than the citation checker, see `docs/model_stage.md`).
 
 ## 2. Every message answers three questions
 
