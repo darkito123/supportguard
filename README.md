@@ -2,9 +2,9 @@
 
 ![tests](https://github.com/darkito123/supportguard/actions/workflows/tests.yml/badge.svg)
 
-## In plain words
-
 **A support-ticket triage engine that prepares every ticket for a human agent: a cited draft reply when the product manual covers the question, a reasoned brief when it does not.**
+
+## In plain words
 
 Imagine a support team that gets many customer messages every day. Before anyone replies, SupportGuard reads each message and does the slow part: it checks whether the question is answered in the product manual, whether this customer has already written several times, and whether something serious (a security problem, a billing dispute, an outage) needs a person right away.
 
