@@ -1,5 +1,15 @@
 # SupportGuard
 
+![tests](https://github.com/darkito123/supportguard/actions/workflows/tests.yml/badge.svg)
+
+## In plain words
+
+Imagine a support team that gets many customer messages every day. Before anyone replies, SupportGuard reads each message and does the slow part: it checks whether the question is answered in the product manual, whether this customer has already written several times, and whether something serious (a security problem, a billing dispute, an outage) needs a person right away.
+
+Then it hands the support agent a ready-made file. If the manual covers the question, the file contains a draft reply where every sentence points to the manual section it came from. If not, it contains a short note explaining why a person is needed and what to ask the customer. It never makes up an answer, and a person always decides what is sent.
+
+Everything here is made up: the product, the customers and the tickets are fictional, so anyone can try it safely. It is a portfolio project, built to show how AI answers can be kept honest and tested. The tests run automatically on every change.
+
 **A support-ticket triage engine that prepares every ticket for a human agent: a cited draft reply when the product manual covers the question, a reasoned brief when it does not.**
 
 SupportGuard sits in front of the support agent. It reads each ticket first, checks it against escalation rules and ticket history, searches the product manual, and hands the agent a *case file*: a draft in which every sentence cites the manual section it came from, or a brief with a reason code and the closest sections, or a suggested polite decline. It never invents an answer, and **a person always makes the final call.**
