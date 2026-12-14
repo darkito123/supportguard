@@ -185,3 +185,13 @@ def test_the_data_loss_request_does_not_name_orbitly_things():
     from app.messages import CUSTOMER_ASK
     for text in CUSTOMER_ASK["DATA_LOSS"] + ASK_FOR["DATA_LOSS"]:
         assert "schedule" not in text.lower() and "person" not in text.lower() and "disappeared" in text
+
+
+def test_profile_json_can_list_words_that_are_about_the_product(tmp_path):
+    out = tmp_path / "kb"
+    kb_import.build(make_docs(tmp_path), out, "Acme")
+    (out / "profile.json").write_text(json.dumps({"brand": "Acme", "in_scope_words": ["Courier", " parcel ", 7]}), encoding="utf-8")
+    done = _run(["-c", "from app import profile; print(profile.IN_SCOPE_WORDS)"], kb_dir=out)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == "['courier', 'parcel']"
+    assert _run(["-c", "from app import profile; print(profile.IN_SCOPE_WORDS)"]).stdout.strip() == "[]"

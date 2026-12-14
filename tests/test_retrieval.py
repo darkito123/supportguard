@@ -182,3 +182,16 @@ def test_answerable_tickets_find_the_section_that_the_key_names():
         top_ids = {h.id for h in index.search(question, k=3)}
         needed = set(case["expected"]["required_citations"])
         assert needed <= top_ids, f"{case['id']}: needed {needed}, found {top_ids}"
+
+
+# ---- everyday words ----
+
+def test_everyday_words_are_not_topics_the_manual_lacks():
+    text = "My wife says it doesn't work on Tuesday, I can't find it anyway"
+    assert terms(text, drop_filler=True) == []  # nothing here names a feature
+
+
+def test_feature_words_are_still_topics_so_traps_are_still_caught():
+    words = [w for _, w in terms("Does it work offline with iCloud and GraphQL on my wife's phone?", drop_filler=True)]
+    assert {"offline", "icloud", "graphql"} <= set(words)
+    assert "wife" not in words

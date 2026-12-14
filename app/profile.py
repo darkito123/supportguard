@@ -5,7 +5,7 @@ the environment variable `SUPPORTGUARD_KB_DIR` at a folder made by `scripts/impo
 
     manual.md       the sections, in the format `app/kb.py` reads
     metadata.json   owner, audience, sensitivity and review data per section
-    profile.json    {"brand": "n8n", "decline_topics": "..."}   (optional)
+    profile.json    {"brand": "n8n", "decline_topics": "...", "in_scope_words": [...]}   (optional)
     style.json      greeting, closing and style rules          (optional, else data/style.json)
 
 The variable is read once, when SupportGuard starts, so set it before starting the server, the MCP
@@ -41,6 +41,9 @@ def _load_profile() -> Dict[str, Any]:
 _PROFILE = _load_profile()
 BRAND: str = _PROFILE.get("brand") or DEFAULT_BRAND
 DECLINE_TOPICS: str = _PROFILE.get("decline_topics") or DEFAULT_DECLINE_TOPICS
+# Words that mean a ticket is about this product, even if a general off-topic rule would refuse it. A scheduling
+# desk for people who get deliveries ("courier", "parcel") must not decline a ticket about a delivery window.
+IN_SCOPE_WORDS = [w.strip().lower() for w in _PROFILE.get("in_scope_words", []) if isinstance(w, str) and w.strip()]
 
 if CUSTOM and not MANUAL_FILE.exists():
     raise SystemExit(f"SUPPORTGUARD_KB_DIR is set to {KB_DIR}, but {MANUAL_FILE.name} is not there. "

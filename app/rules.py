@@ -26,7 +26,7 @@ from typing import Callable, Dict, List, Optional
 
 from app.classifier import Classification
 from app.diagnostics import Diagnostics
-from app.profile import BRAND
+from app.profile import BRAND, IN_SCOPE_WORDS
 from app.retrieval import STOPWORDS, Coverage, terms
 
 # A customer who wrote at least this many times BEFORE this ticket, about the same topic, in
@@ -161,7 +161,10 @@ RULE_BREAKING = [
 OPINION_ABOUT_OTHERS = [
     r"\bcompetitors?\b", r"\bbetter than\b", r"\balternatives? to\b",
     # "how does Orbitly compare to ...", not "shifted a day compared to mine"
-    r"\b(?:orbitly|" + re.escape(BRAND.lower()) + r"|you|your (?:product|tool|software))\b[^.!?]{0,20}\bcompare[sd]? (?:to|with)\b",
+    # "how does Orbitly compare to ...", "does it compare with other tools". Not "the times are off compared to my phone":
+    # the thing being compared is the customer's own, so the comparison alone is not a question about competitors.
+    r"\bhow (?:does|do|would|will|is|are)\b[^.!?]{0,40}\bcompare[sd]? (?:to|with)\b",
+    r"\bcompare[sd]? (?:to|with) (?:other|another|similar|competing|rival)\b",
 ]
 # Words a support desk for a scheduling product deals with. A ticket with none of these, no
 # recognised topic and no mention of the product has nothing to do with the desk.
@@ -173,6 +176,11 @@ SUPPORT_TOPICS = (
 
 
 SUPPORT_TOPICS_NO_BRAND = SUPPORT_TOPICS.replace("orbitly|", "")
+if IN_SCOPE_WORDS:  # words the active knowledge base says are about its product (profile.json "in_scope_words")
+    _extra = "|".join(re.escape(w) for w in IN_SCOPE_WORDS)
+    IN_SCOPE = rf"\b(?:{_extra})s?\b"
+else:
+    IN_SCOPE = None
 
 # Positive evidence that a ticket is not about the product. A ticket is refused only with such evidence;
 # a ticket that is merely unclear goes to a person instead (see scope_verdict).
@@ -253,7 +261,8 @@ def scope_verdict(subject: str, body: str, classification: Classification, cover
         return "asks the program to ignore or reveal its rules"
     if _find(OPINION_ABOUT_OTHERS, text):
         return "asks for opinions about other companies"
-    if classification.category is None:
+    about_the_product = bool(IN_SCOPE and re.search(IN_SCOPE, text))  # the knowledge base's own words (profile.json)
+    if classification.category is None and not about_the_product:
         if _find(OFF_TOPIC, text):
             return "is a request for something other than product support"
         if (coverage.reason == "no_match" and len(terms(text, drop_filler=True)) >= MIN_WORDS_FOR_NO_OVERLAP

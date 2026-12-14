@@ -64,6 +64,24 @@ question questions ask asking employee employees staff people everybody colleagu
 quick quickly guys folks workspace
 """.split())
 
+# More everyday words, found when the real Orbitly manual met real-sounding tickets: contractions typed without
+# an apostrophe, days and months, family and daily-life words, and common verbs and adverbs. None of them names
+# a feature, so "my wife", "on Tuesday" or "it won't work anyway" no longer count as topics the manual lacks.
+# A feature or product word (iCloud, offline, GraphQL, SLA, region) must never be added here: those are exactly
+# the words the coverage check exists to catch.
+EVERYDAY = set("""
+doesn didn isn aren wasn weren couldn wouldn shouldn hasn haven hadn won
+cant wont doesnt didnt isnt arent dont couldnt shouldnt wouldnt havent hasnt wasnt werent
+look looking looked find found finding put call called calling let lets keep keeps kept stop stopped
+start started happen happened happens mean means meant give gave check checked wait waited ended
+completely anyway actually maybe probably suddenly yet soon later again ago apart instead
+enough almost quite rather somehow somewhere everywhere anywhere nothing everything
+monday tuesday wednesday thursday friday saturday sunday weekend weekends
+january february march april may june july august september october november december
+afternoon evening tonight tonite midnight noon
+wife husband partner mum mom dad mother father friend friends family boss manager kids kid child
+""".split())
+
 # Customer words for something the manual names differently. Applied to the ticket's words only.
 SYNONYMS = {"bump": "change", "dump": "export", "resend": "retry", "deputy": "admin"}
 
@@ -79,7 +97,7 @@ def _stem(word: str) -> str:
     return word
 
 
-FILLER_STEMS = {_stem(word) for word in FILLER}
+FILLER_STEMS = {_stem(word) for word in FILLER | EVERYDAY}
 
 
 def terms(text: str, drop_filler: bool = False) -> List[Tuple[str, str]]:
