@@ -455,7 +455,15 @@ def test_a_model_written_information_request_is_added_to_the_case_file(conn):
 
 def test_a_model_that_answers_instead_of_asking_is_rejected(conn):
     answering = info_output("Shifts are shown to each person in their personal time zone. [KB-206]")
-    case = run(conn, VAGUE_SUBJECT, VAGUE_BODY, Fake(answering))["case_file"]
+
+    class AnswersOnlyWhenAskedForInfo:
+        """Finds no answer when asked to rescue the ticket (so it stays held back), then answers where it should ask."""
+        calls = 0
+
+        def review(self, pack):
+            return answering if pack.get("mode") == "information_request" else {"risk": "none", "risk_reason": "", "reply_body": ""}
+
+    case = run(conn, VAGUE_SUBJECT, VAGUE_BODY, AnswersOnlyWhenAskedForInfo())["case_file"]
     assert case["model_stage"]["status"] == "fell_back" and "information_request" not in case
     assert case["customer_message"]
 
@@ -520,3 +528,22 @@ def test_a_real_number_is_still_checked_next_to_the_product_name():
     section = "n8n retries a failed call every 15 minutes."
     assert ms._sentence_support("n8n retries a failed call every 15 minutes.", section) is None
     assert "5" in ms._sentence_support("n8n retries a failed call every 5 minutes.", section)
+
+
+# ---- a full stop after the citation marker is not uncited text ----
+
+def test_a_full_stop_after_the_citation_marker_is_tolerated():
+    from app.model_stage import check_reply_body, tidy_citations
+    sections = {"KB-1": "Press Update now in Your data to check straight away."}
+    for body in ("Press Update now in Your data to check straight away. [KB-1].",
+                 "Press Update now in Your data to check straight away. [KB-1] ."):
+        result = check_reply_body(body, sections)
+        assert result.ok, result.problems
+        assert result.lines == ["Press Update now in Your data to check straight away. [KB-1]"]
+    assert tidy_citations("a [KB-1]. b [KB-2]; c [TICKET]!") == "a [KB-1] b [KB-2] c [TICKET]"
+
+
+def test_real_uncited_text_after_the_last_marker_is_still_refused():
+    from app.model_stage import check_reply_body
+    result = check_reply_body("Press Update now. [KB-1]. And it will always work.", {"KB-1": "Press Update now."})
+    assert not result.ok and any("without a citation" in p for p in result.problems)

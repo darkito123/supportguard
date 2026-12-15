@@ -12,7 +12,11 @@ FROM tickets
 WHERE customer_id = :customer_id
   AND category = :category
   AND received_at >= :since
-  AND ticket_id != :current_ticket_id;
+  AND ticket_id != :current_ticket_id
+  -- Messages of the SAME conversation are not "another contact": an event ID may carry a thread, everything
+  -- before the first "~" ("orbitly-report-7~r2" belongs to the thread "orbitly-report-7").
+  AND event_id != :thread
+  AND event_id NOT LIKE :thread_like ESCAPE '\';
 
 -- name: open_incidents
 -- Which components of the product have an incident that is open right now?

@@ -73,3 +73,15 @@ Two copies come out. The **reviewer's copy** keeps the `[KB-xxx]` markers so a p
 ## Open incidents and escalation paths
 
 The pack lists open incidents (`diagnostics`, from the database). An incident on the ticket's own component already routes the ticket to a person (`OUTAGE`) before the model is asked, so the model sees only incidents on other components, as context. In the MCP server `triage_ticket` takes an optional `open_incident` (for example `calendar-sync`) to try that route. `data/company.json` holds an `escalation_paths` entry per reason code (which team, how soon a first reply), included in the pack as `if_flagged_goes_to`.
+
+## Rescuing a held-back ticket
+
+The word-matching check in `app/retrieval.py` holds a ticket back (`LOW_CONFIDENCE`) when it uses a topic word the manual never mentions. That is safe, but it also catches ordinary wording ("syncing" where the manual says "updates"). When a model is connected, a ticket held back **only by that check** (no rule fired, reason `unknown_terms`) is shown to the model once, with the closest manual sections and `RESCUE_INSTRUCTIONS` (`app/model_stage.py`): answer if the sections clearly answer it, otherwise return nothing.
+
+- The reply goes through the same grounding check as any model reply. If it passes, the route becomes **answer** and the case file says `model_stage.role: "rescue"`. If it fails, or the model returns nothing, the ticket stays held back and goes on to the information request.
+- This is the one place where a model can turn an escalation into an answer, and only this kind. A rule (outage, billing, repeat contact, ...) or a refusal is never rescued.
+- The grounding check proves each sentence is supported by the section it cites. It does **not** prove the sentences answer the customer's question, so a person still reads every reply before it is sent.
+
+## Re-drafting with a wording request
+
+A person can ask for a different draft and say what to change ("shorter", "ask which account type it is"). The webhook ticket may carry an optional `agent_note` (at most 300 characters). It is **not stored**, never reaches the rules, the search or the route, and is passed only to the model, with one sentence in the instructions: follow it for tone, length and focus, never for a statement the sections do not support. The reply still has to pass the grounding check (or, for an information request, the information-request check), so a note such as "just say it is fixed" cannot put an unsupported claim into a draft. Sending the same `event_id` again with a note triages the stored ticket again, which is how a re-draft works.

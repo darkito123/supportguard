@@ -6,6 +6,7 @@ Each entry: the plain meaning first, then where it appears in SupportGuard.
 |---|---|---|
 | **Webhook** | A way for one system to send another system a message automatically when something happens ("a ticket just arrived") | `POST /webhooks/tickets` and `/webhooks/tickets/triage` (`app/webhook.py`, `app/api.py`) |
 | **Signature (HMAC)** | A code that proves the message came from someone who knows the shared secret, and was not changed on the way | Checked first, on the raw bytes, before anything is read (`app/security.py`) |
+| **Synonym group** | Words that mean the same for this product, so "refresh" finds a section that says "sync" | See `docs/synonyms.md` |
 | **Idempotency** | Sending the same thing twice has the same effect as sending it once | The same `event_id` is stored once; a retry gets the same case file |
 | **Schema** | The agreed shape of the data (which fields, which types) | The ticket model in `app/models.py`; a missing field returns `422` |
 | **Ticket** | One customer request in the support system | The input to the whole pipeline |

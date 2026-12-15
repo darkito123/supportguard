@@ -12,7 +12,7 @@ The wording follows docs/style_guide.md.
 """
 from typing import Any, Dict, List, Optional
 
-from app.profile import BRAND
+from app.profile import ASK_OVERRIDES, BRAND
 
 GREETING = "Hello,"
 CLOSING = f"{BRAND} Support"
@@ -37,6 +37,7 @@ CUSTOMER_ASK: Dict[str, List[str]] = {
         "Who on your team is affected, and by when you need it working",
     ],
 }
+CUSTOMER_ASK.update({code: items for code, items in ASK_OVERRIDES.items() if code in CUSTOMER_ASK})
 
 # A suggested priority for the ticket at the next level. It is a suggestion; the agent decides.
 SUGGESTED_PRIORITY = {

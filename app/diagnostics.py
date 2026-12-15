@@ -43,6 +43,7 @@ def run_diagnostics(
     category: Optional[str],
     current_ticket_id: str = "",
     now: Optional[datetime] = None,
+    event_id: str = "",
 ) -> Diagnostics:
     """Collect the facts for one ticket.
 
@@ -54,6 +55,10 @@ def run_diagnostics(
     # comparing the times.
     since = (now - timedelta(days=REPEAT_WINDOW_DAYS)).isoformat(timespec="seconds")
 
+    # Follow-ups in one conversation share a thread (see diagnostics.sql) and do not count against each other.
+    thread = event_id.split("~")[0] if event_id else ""
+    thread_like = thread.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "~%"
+
     prior = 0
     if customer_id and category:  # without both we cannot say "same customer, same issue"
         prior = conn.execute(
@@ -63,6 +68,8 @@ def run_diagnostics(
                 "category": category,
                 "since": since,
                 "current_ticket_id": current_ticket_id,
+                "thread": thread,
+                "thread_like": thread_like,
             },
         ).fetchone()[0]
 

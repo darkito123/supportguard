@@ -75,3 +75,41 @@ def test_account_lookup_known_and_unknown_customer(conn):
     assert (known.plan, known.account_state) == ("enterprise", "active")
     unknown = run_diagnostics(conn, "C-999", None, now=NOW)
     assert (unknown.plan, unknown.account_state) == (None, None)
+
+
+def add_event(conn, n, event_id, customer_id="C-1", category="calendar_sync", age=timedelta(hours=1)):
+    when = (NOW - age).isoformat(timespec="seconds")
+    conn.execute(
+        "INSERT INTO tickets (ticket_id, event_id, customer_id, subject, body, customer_tier,"
+        " channel, category, received_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        (f"T-{n}", event_id, customer_id, "s", "b", "pro", "chat", category, when),
+    )
+
+
+def test_messages_of_the_same_conversation_are_not_repeat_contacts(conn):
+    add_event(conn, 1, "orbitly-report-7")
+    add_event(conn, 2, "orbitly-report-7~r1")
+    add_event(conn, 3, "orbitly-report-7~r2")
+    diag = run_diagnostics(conn, "C-1", "calendar_sync", current_ticket_id="T-3", now=NOW, event_id="orbitly-report-7~r2")
+    assert diag.prior_contacts_7d == 0
+
+
+def test_another_conversation_of_the_same_customer_still_counts(conn):
+    add_event(conn, 1, "orbitly-report-6")
+    add_event(conn, 2, "orbitly-report-6~r1")
+    add_event(conn, 3, "orbitly-report-7")
+    add_event(conn, 4, "orbitly-report-7~r1")
+    diag = run_diagnostics(conn, "C-1", "calendar_sync", current_ticket_id="T-4", now=NOW, event_id="orbitly-report-7~r1")
+    assert diag.prior_contacts_7d == 2        # the two messages of conversation 6
+
+
+def test_a_thread_name_with_sql_wildcards_is_matched_literally(conn):
+    add_event(conn, 1, "a_b-1")
+    add_event(conn, 2, "aXb-1~r1")             # "_" must not match any character
+    diag = run_diagnostics(conn, "C-1", "calendar_sync", current_ticket_id="T-9", now=NOW, event_id="a_b-1~r2")
+    assert diag.prior_contacts_7d == 1
+
+
+def test_without_an_event_id_nothing_changes(conn):
+    add_event(conn, 1, "evt_x")
+    assert run_diagnostics(conn, "C-1", "calendar_sync", current_ticket_id="T-9", now=NOW).prior_contacts_7d == 1

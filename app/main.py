@@ -8,10 +8,11 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.cases import cases_view, load_cases
-from app.api import receive_and_triage
+from app.api import forget_thread, receive_and_triage
 from app.company import overview
 from app.db import connect, init_db
 from app.demo import run_demo
@@ -53,9 +54,30 @@ async def receive_and_triage_ticket(request: Request) -> JSONResponse:
     if not secret:
         return NO_SECRET
     raw_body = await request.body()
+    signature = request.headers.get("X-Signature")
+
+    def work():
+        # In its own thread: a language model can take a while, and the server must stay responsive.
+        conn = _open_db()
+        try:
+            return receive_and_triage(raw_body, signature, conn, secret)
+        finally:
+            conn.close()
+
+    status, body = await run_in_threadpool(work)
+    return JSONResponse(body, status_code=status)
+
+
+@app.post("/webhooks/tickets/forget")
+async def forget_ticket_thread(request: Request) -> JSONResponse:
+    """The sender deleted a conversation: forget it here too (signed like a ticket)."""
+    secret = os.environ.get("WEBHOOK_SECRET")
+    if not secret:
+        return NO_SECRET
+    raw_body = await request.body()
     conn = _open_db()
     try:
-        status, body = receive_and_triage(raw_body, request.headers.get("X-Signature"), conn, secret)
+        status, body = forget_thread(raw_body, request.headers.get("X-Signature"), conn, secret)
     finally:
         conn.close()
     return JSONResponse(body, status_code=status)

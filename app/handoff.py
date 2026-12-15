@@ -18,6 +18,7 @@ from app.company import load_company, reason_by_code
 from app.draft import DECLINE_TEXT, customer_copy, section_texts
 from app.governance import load_metadata
 from app.messages import escalation, info_request
+from app.profile import ASK_OVERRIDES
 from app.validator import Validation
 
 
@@ -32,6 +33,8 @@ ASK_FOR = {
     "BILLING_DISPUTE": ["The invoice number or the date and amount of the charge"],
     "ENTERPRISE_PRIORITY": ["Who is affected, and by when the team needs it working"],
 }
+
+ASK_FOR.update({code: items for code, items in ASK_OVERRIDES.items() if code in ASK_FOR})
 
 
 def _sections(hits, only_first: bool) -> List[Dict[str, Any]]:

@@ -17,6 +17,9 @@ class Ticket(BaseModel):
     customer_tier: Tier
     channel: Channel
     customer_id: Optional[str] = Field(default=None, max_length=50)
+    # Optional wording request from the support agent for a re-draft ("shorter", "ask which account type"). It is
+    # not stored and never reaches the rules or the search: it can only steer the model's wording (see model_stage).
+    agent_note: Optional[str] = Field(default=None, max_length=300)
 
 
 class WebhookEvent(BaseModel):

@@ -14,7 +14,7 @@ Everything here is made up: the product, the customers and the tickets are ficti
 
 It ships with an evaluation harness (34 example tickets plus held-out ticket files) that measures routing, citation precision and hallucination, so the guardrails are tested, not assumed. The first run on tickets nobody had tuned against passed only 9 of 22, and that result is kept in the repository next to the fixes it led to (see [Evaluation](#evaluation)).
 
-> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 404 tests. It also runs as an MCP server, so an AI assistant can search the manual, read sections, check freshness and triage a ticket (see [Use it from an AI assistant](#use-it-from-an-ai-assistant-mcp)). A model stage that writes the reply behind a guard exists (see [The model stage](#the-model-stage-an-ai-writes-the-reply-supportguard-controls-it)), but it was tested with stand-in models and run by hand with Claude Desktop, not measured. The model that reads the ticket and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
+> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 423 tests. It also runs as an MCP server, so an AI assistant can search the manual, read sections, check freshness and triage a ticket (see [Use it from an AI assistant](#use-it-from-an-ai-assistant-mcp)). A model stage that writes the reply behind a guard exists (see [The model stage](#the-model-stage-an-ai-writes-the-reply-supportguard-controls-it)), but it was tested with stand-in models and run by hand with Claude Desktop, not measured. The model that reads the ticket and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
 
 > All data in this repository is synthetic. The product ("Orbitly", a fictional B2B shift-scheduling SaaS), its customers and its tickets are invented. No employer data, tickets, prompts or code were used.
 
@@ -48,7 +48,7 @@ flowchart LR
 
 The eight stages, in order: receive, classify, history, rules, retrieve, draft, validate, hand-off. Drafting and validation are skipped for tickets that go to a person. Each stage's result is shown on the demo page.
 
-Webhook checks run in a fixed order: signature (`401`), JSON (`400`), schema (`422`), duplicate `event_id` (`200`, not stored twice), then store (`201`). `POST /webhooks/tickets` only stores the ticket. `POST /webhooks/tickets/triage` does the same checks and then returns the case file in the response, which is the call a workflow tool makes (send the ticket, receive what the agent needs). A retry of the same `event_id` returns the same case file. The demo page uses its own route (`/api/triage`).
+Webhook checks run in a fixed order: signature (`401`), JSON (`400`), schema (`422`), duplicate `event_id` (`200`, not stored twice), then store (`201`). `POST /webhooks/tickets` only stores the ticket. `POST /webhooks/tickets/triage` does the same checks and then returns the case file in the response, which is the call a workflow tool makes (send the ticket, receive what the agent needs). A retry of the same `event_id` triages the stored ticket again (same answer unless the manual, the code or an `agent_note` changed). An `event_id` may carry a conversation: everything before the first `~` (`orbitly-report-7~r2`) is the thread, and messages of one thread do not count as each other's repeat contacts. The demo page uses its own route (`/api/triage`).
 
 | Area | What it does |
 |---|---|
@@ -76,7 +76,7 @@ pip install -r requirements.txt
 python scripts/seed_db.py                             # synthetic customers, history, incidents
 export WEBHOOK_SECRET=demo-secret                     # Windows: set WEBHOOK_SECRET=demo-secret
 uvicorn app.main:app
-python -m pytest                                      # 404 tests
+python -m pytest                                      # 423 tests
 ```
 
 Then open **http://localhost:8000**. On Windows you can double-click `run_demo.bat` instead. The page has three tabs:
@@ -108,6 +108,8 @@ curl -i -X POST http://localhost:8000/webhooks/tickets -H "Content-Type: applica
 ## Try it on another knowledge base
 
 Point SupportGuard at any folder of Markdown files, such as the public n8n documentation, with four commands (`git clone`, `scripts/import_kb.py`, set `SUPPORTGUARD_KB_DIR`, `scripts/try_kb.py`). The import removes code, tables and images, makes one section per page or heading, gives every section an ID and its source file, and writes placeholder governance data. Everything else is the same code. On the n8n docs (3,348 sections) a set of 12 made-up tickets in `examples/n8n_tickets.json` was routed as expected 11 times; that is a smoke test, tuned after the first run, not a measurement, and some drafts are correct but off-target. Steps, results and limits: [docs/connect_kb.md](docs/connect_kb.md).
+
+**Synonyms.** The search is word matching, so a customer who writes "refresh" would miss a section that says "sync". Short groups of words that mean the same (`data/synonyms.json`, plus a `synonyms.json` in the knowledge base folder) let a section with a group-mate match at 70 % weight and stop that word from counting as unknown. Only groups somebody wrote count; nothing is guessed. Details and limits: [docs/synonyms.md](docs/synonyms.md).
 
 ## The model stage: an AI writes the reply, SupportGuard controls it
 
@@ -279,7 +281,7 @@ supportguard/
 │   ├── results/           # reports of those runs, kept as they came out
 │   ├── holdout.py, run_evals.py
 ├── examples/, scripts/    # sample payload, made-up n8n tickets; seed_db, send_ticket, import_kb, try_kb, coverage tools, model_demo
-└── tests/                 # 404 tests (pytest)
+└── tests/                 # 423 tests (pytest)
 ```
 
 ## Limitations

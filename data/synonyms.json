@@ -1,0 +1,13 @@
+{
+  "note": "Words a customer may use for the same thing. A question word counts as known when ANY word in its group is in the manual, and a section that uses a group-mate still matches (a little less strongly than the exact word). Single words only. A knowledge base adds its own groups in <SUPPORTGUARD_KB_DIR>/synonyms.json. Keep groups tight: two words that merely often appear together are NOT synonyms.",
+  "groups": [
+    ["login", "logon", "signin"],
+    ["password", "passcode"],
+    ["delete", "remove", "erase"],
+    ["invoice", "receipt"],
+    ["cancel", "unsubscribe"],
+    ["download", "export"],
+    ["phone", "mobile", "smartphone"],
+    ["broken", "faulty", "defective"]
+  ]
+}

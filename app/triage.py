@@ -15,7 +15,8 @@ from app.classifier import classify
 from app.diagnostics import run_diagnostics
 from app.draft import DECLINE_TEXT, write_draft
 from app.handoff import build_case_file
-from app.model_stage import MODE_INFO, build_context_pack, run_model_stage
+from app.model_stage import (MODE_ANSWER, MODE_INFO, RESCUE_INSTRUCTIONS, agent_note_rule, build_context_pack,
+                             run_model_stage)
 from app.retrieval import default_index
 from app.rules import REPEAT_THRESHOLD_PRIOR, Route, decide
 from app.validator import Validation, validate_decline, validate_draft
@@ -31,11 +32,12 @@ def _step(step_id: str, name: str, status: str, summary: str, details: Optional[
 
 
 def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[datetime] = None,
-                  model: Any = None) -> Dict[str, Any]:
+                  model: Any = None, note: Optional[str] = None) -> Dict[str, Any]:
     """Run the pipeline. `model` is optional: with None (the default) nothing changes. With a model
-    (see app/model_stage.py) an "answer" route gets a model-written reply, checked for grounding."""
+    (see app/model_stage.py) an "answer" route gets a model-written reply, checked for grounding.
+    `note` is an optional wording request from the agent for a re-draft; it only reaches the model."""
     row = conn.execute(
-        "SELECT ticket_id, subject, body, customer_id, customer_tier FROM tickets WHERE ticket_id = ?",
+        "SELECT ticket_id, event_id, subject, body, customer_id, customer_tier FROM tickets WHERE ticket_id = ?",
         (ticket_id,),
     ).fetchone()
     if row is None:
@@ -59,7 +61,8 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
     }))
 
     # Stage: history lookups
-    diag = run_diagnostics(conn, row["customer_id"], cls.category, current_ticket_id=ticket_id, now=now)
+    diag = run_diagnostics(conn, row["customer_id"], cls.category, current_ticket_id=ticket_id, now=now,
+                           event_id=row["event_id"])
     parts = [f"{diag.prior_contacts_7d} earlier contact(s) on this topic in 7 days"]
     parts.append("open incidents: " + (", ".join(diag.open_incidents) if diag.open_incidents else "none"))
     steps.append(_step("history", "Look up history", "done", "; ".join(parts), {
@@ -111,7 +114,36 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
     model_flagged = False
     copy_override = None
     info_request = None
-    if route.action == "answer":
+    # Stage: model rescue. The word-matching check (every topic word must be known to the manual) holds back tickets
+    # that use ordinary words the manual does not happen to contain. With a model, the model may decide that the
+    # sections DO answer the ticket. Only a hold-back from that check can be rescued, never a rule (outage, billing,
+    # repeat contact...) and never a refusal, and the reply must pass the grounding check like any model reply.
+    rescued = None
+    if (model is not None and route.action == "escalate" and route.reason == "LOW_CONFIDENCE"
+            and not route.hits and not coverage.covered and coverage.reason == "unknown_terms" and hits):
+        pack = build_context_pack(subject=row["subject"], body=row["body"], plan=diag.plan, action="escalate",
+                                  reason="LOW_CONFIDENCE", open_incidents=diag.open_incidents, first_draft=None,
+                                  mode=MODE_ANSWER, agent_note=note)
+        pack["instructions"] = RESCUE_INSTRUCTIONS + agent_note_rule(note)
+        outcome = run_model_stage(model, pack)
+        model_info = {"status": outcome.status, "detail": outcome.detail, "problems": outcome.problems,
+                      "role": "rescue",
+                      "check": "grounding (app/model_stage.py), weaker than the verbatim citation check"}
+        if outcome.status == "accepted":
+            rescued = outcome
+            route = Route("answer", None, [], "in scope",
+                          "The word-matching check held this ticket back (" + coverage.summary + ") but the model found "
+                          "that the manual answers it, and its reply passed the grounding check.")
+            steps.append(_step("model", "Model: rescue a held-back ticket", "done",
+                               "The model decided the manual answers this ticket and wrote a reply that passed the grounding check.",
+                               {"sections cited": outcome.citations}))
+        else:
+            steps.append(_step("model", "Model: rescue a held-back ticket", "skipped",
+                               outcome.detail + " The ticket stays held back for a person."))
+
+    if rescued is not None:
+        draft, validation, copy_override = rescued.reply, Validation(True, [], rescued.citations), rescued.customer_copy
+    elif route.action == "answer":
         draft = write_draft(question, best.id)
         steps.append(_step("draft", "Draft the answer", "done",
                            f"Wrote a draft from {best.id}, copying sentences from the manual and citing each one.",
@@ -130,7 +162,8 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
             draft = None
         if model is not None and draft is not None:
             pack = build_context_pack(subject=row["subject"], body=row["body"], plan=diag.plan, action=route.action,
-                                      reason=route.reason, open_incidents=diag.open_incidents, first_draft=draft)
+                                      reason=route.reason, open_incidents=diag.open_incidents, first_draft=draft,
+                                      agent_note=note)
             outcome = run_model_stage(model, pack)
             model_info = {"status": outcome.status, "detail": outcome.detail, "problems": outcome.problems,
                           "check": "grounding (app/model_stage.py), weaker than the verbatim citation check"}
@@ -167,7 +200,7 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
             and not model_flagged):
         pack = build_context_pack(subject=row["subject"], body=row["body"], plan=diag.plan, action=route.action,
                                   reason=route.reason, open_incidents=diag.open_incidents, first_draft=None,
-                                  mode=MODE_INFO)
+                                  mode=MODE_INFO, agent_note=note)
         outcome = run_model_stage(model, pack)
         model_info = {"status": outcome.status, "detail": outcome.detail, "problems": outcome.problems,
                       "check": "information-request check (app/model_stage.py): asks only, states no cause or rule"}
