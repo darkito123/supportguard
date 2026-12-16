@@ -4,19 +4,32 @@
 
 **A support-ticket triage engine that prepares every ticket for a human agent: a cited draft reply when the product manual covers the question, a reasoned brief when it does not.**
 
+## Try it in two minutes
+
+SupportGuard is the support desk inside **Orbitly**, a personal shift and meeting planner built by the same author. The two work as one product, and the live demo shows both.
+
+1. **Open the demo: [https://orbitly-14w9.onrender.com](https://orbitly-14w9.onrender.com)** and press **Try the demo**. No sign-in; every visitor gets a throw-away account with invented shifts and meetings.
+2. Look at the week view, then open **Your data → Open the support desk**, or go straight to the desk: [https://orbitly-14w9.onrender.com/desk](https://orbitly-14w9.onrender.com/desk).
+3. The desk holds ten tickets from invented customers. Click through them: a how-to question gets a drafted reply with a `[KB-xxx]` citation after every sentence; a billing dispute, a leaked key or a "my schedules are gone" goes to a person with the reason and the closest manual sections; "what is a good recipe for lasagna" is politely refused.
+4. Press **Check again** or write your own reply: the box checks every statement against the manual before anything is sent.
+
+The demo runs on a free host that sleeps when idle, so the first visit can take about a minute to wake up. Inside the demo the drafts are extractive (assembled from manual sections), because there is no language model on the host. Nothing you enter is real, and demo accounts are deleted after a day.
+
+Orbitly's code is here: [darkito123/orbitly](https://github.com/darkito123/orbitly). SupportGuard's code is this repository.
+
 ## In plain words
 
 Imagine a support team that gets many customer messages every day. Before anyone replies, SupportGuard reads each message and does the slow part: it checks whether the question is answered in the product manual, whether this customer has already written several times, and whether something serious (a security problem, a billing dispute, an outage) needs a person right away.
 
 Then it hands the support agent a ready-made file. If the manual covers the question, the file contains a draft reply where every sentence points to the manual section it came from. If not, it contains a short note explaining why a person is needed and what to ask the customer. It never makes up an answer, and a person always decides what is sent.
 
-Everything here is made up: the product, the customers and the tickets are fictional, so anyone can try it safely. It is a portfolio project, built to show how AI answers can be kept honest and tested. The tests run automatically on every change.
+The customers, their history and the tickets are invented, so anyone can try it safely. The product they ask about, Orbitly, is a real app built by the same author. It is a portfolio project, built to show how AI answers can be kept honest and tested. The tests run automatically on every change.
 
 It ships with an evaluation harness (34 example tickets plus held-out ticket files) that measures routing, citation precision and hallucination, so the guardrails are tested, not assumed. The first run on tickets nobody had tuned against passed only 9 of 22, and that result is kept in the repository next to the fixes it led to (see [Evaluation](#evaluation)).
 
-> **Status: MVP (v0.2).** The deterministic core works end to end and is covered by 423 tests. It also runs as an MCP server, so an AI assistant can search the manual, read sections, check freshness and triage a ticket (see [Use it from an AI assistant](#use-it-from-an-ai-assistant-mcp)). A model stage that writes the reply behind a guard exists (see [The model stage](#the-model-stage-an-ai-writes-the-reply-supportguard-controls-it)), but it was tested with stand-in models and run by hand with Claude Desktop, not measured. The model that reads the ticket and a workflow-tool integration are planned, not built (see [Roadmap](#roadmap)).
+> **Status: v1.0.** The deterministic core works end to end and is covered by more than 400 tests, and a live demo runs it inside Orbitly. It also runs as an MCP server, so an AI assistant can search the manual, read sections, check freshness and triage a ticket (see [Use it from an AI assistant](#use-it-from-an-ai-assistant-mcp)). A model stage that writes the reply behind a guard, and an optional meaning check that only compares, exist but are not part of the measured core: see [Known limits in v1.0](#known-limits-in-v10) for what is not done and the open [issues](https://github.com/darkito123/supportguard/issues) for each.
 
-> All data in this repository is synthetic. The product ("Orbitly", a fictional B2B shift-scheduling SaaS), its customers and its tickets are invented. No employer data, tickets, prompts or code were used.
+> All data in this repository is synthetic. The product ("Orbitly", a personal shift and meeting planner), its customers and its tickets are invented, and the demo tickets are written by the author. No employer data, tickets, prompts or code were used.
 
 ## What it does
 
@@ -32,7 +45,7 @@ The target use is to cut routine handling from minutes of searching and writing 
 
 ## See it working
 
-SupportGuard runs inside [Orbitly](https://github.com/darkito123/orbitly), a personal shift planner, as the support desk behind its "Report a problem" button. These are tickets from Orbitly's demo, with invented customers.
+SupportGuard runs inside Orbitly, a personal shift planner, as the support desk behind its "Report a problem" button ([live demo](https://orbitly-14w9.onrender.com), [code](https://github.com/darkito123/orbitly)). These are tickets from that demo, with invented customers.
 
 A ticket the manual does not cover and that involves money goes to a person. The case file says why, shows the closest sections as "not a confirmed answer", asks only for what is still missing, and prepares a note for the next level that is never sent to the customer:
 
@@ -80,7 +93,7 @@ A plain-language walkthrough of how the decision is made is in [`docs/how_it_wor
 
 The word check holds a ticket back when it uses a topic word the manual never mentions. That is what stops "Does Orbitly sync with Apple iCloud Calendar?" from being answered with the Google Calendar section. It also holds back "I'm on holiday in Thailand and the times are 6 hours off", although the manual answers that in a section about travel and time zones.
 
-I tried to fix the second kind with embedding models, which turn text into numbers so that texts with a similar meaning end up close together. The honest result is that **they find the right section better than the word search, but they cannot decide whether a ticket is answered.**
+The author tried to fix the second kind with embedding models, which turn text into numbers so that texts with a similar meaning end up close together. The honest result is that **they find the right section better than the word search, but they cannot decide whether a ticket is answered.**
 
 | Right section ranked first | Tuning tickets (14 answerable) | Held-out tickets (11 answerable) |
 |---|---|---|
@@ -90,7 +103,7 @@ I tried to fix the second kind with embedding models, which turn text into numbe
 | Qwen3-Embedding 0.6B | 11 | 6 |
 | Word search + both models combined | 12 | 7 |
 
-- On the tuning tickets the combination looks good. On 11 tickets I had not tuned against, it is exactly as good as the word search alone. Part of the first number was fitted to the tickets, which is why the held-out column exists.
+- On the tuning tickets the combination looks good. On 11 tickets the author had not tuned against, it is exactly as good as the word search alone. Part of the first number was fitted to the tickets, which is why the held-out column exists.
 - Closeness scores do not separate "the manual answers this" from "the manual does not": a trap ("Can Orbitly post to Slack?") scored 0.58, higher than several correct answers (0.37 to 0.44). A threshold high enough to block the traps blocks most answerable tickets. So a model **never releases** a held-back ticket here; the stage that decides is the language-model rescue (`SUPPORTGUARD_MODEL`) or a person.
 - What the meaning check does is reorder the "closest manual sections (not a confirmed answer)" that a person sees on a held-back ticket. It is optional and off by default.
 
@@ -98,7 +111,7 @@ To try it: `ollama pull embeddinggemma`, then `SUPPORTGUARD_EMBEDDINGS=ollama:em
 
 ## Quickstart
 
-Requirements: Python 3.10 or newer. No GPU, no cloud service, no database server (SQLite is built into Python). No API key: no language model is included. The model stage works with any model you plug in, for example an AI assistant connected through MCP.
+Requirements: Python 3.10 or newer. No GPU, no cloud service, no database server (SQLite is built into Python). No API key: no language model is included. The model stage works with any model you plug in, for example a local Ollama model or an AI assistant connected through MCP.
 
 ```bash
 git clone https://github.com/darkito123/supportguard.git
@@ -108,12 +121,12 @@ pip install -r requirements.txt
 python scripts/seed_db.py                             # synthetic customers, history, incidents
 export WEBHOOK_SECRET=demo-secret                     # Windows: set WEBHOOK_SECRET=demo-secret
 uvicorn app.main:app
-python -m pytest                                      # 423 tests
+python -m pytest                                      # more than 400 tests
 ```
 
 Then open **http://localhost:8000**. On Windows you can double-click `run_demo.bat` instead. The page has three tabs:
 
-1. **The company**: what the fictional product is, its roles, plans, customers, current incidents, what SupportGuard may do with a ticket, and why a ticket is handed to a person.
+1. **The company**: what the product is, its roles, plans, customers, current incidents, what SupportGuard may do with a ticket, and why a ticket is handed to a person.
 2. **The manual**: every section of the product manual, readable, with a plain word filter.
 3. **Triage a ticket**: pick an example or write your own. The page shows the answer key (what should happen, and why), the case file the agent would receive (draft with clickable citations, or brief and prepared messages, or suggested decline), and every pipeline stage in order. The "Broken requests" examples send malformed or unsigned webhooks and compare the server's answer with the key.
 
@@ -145,7 +158,7 @@ Point SupportGuard at any folder of Markdown files, such as the public n8n docum
 
 ## The model stage: an AI writes the reply, SupportGuard controls it
 
-The core has no language model. The model stage adds one behind a guard: it receives a prepared **context pack** (the ticket, the plan, open incidents, the manual sections it may use, the first draft, the escalation path and the reply style rules), may write the reply in its own words, and may flag the ticket as suspicious. It runs only after the rules and the search have said "answer", so it can only turn an answer into an escalation, never the reverse. Its reply must pass a **grounding check**: every sentence cited, every cited section allowed, every number and plan name found in the section it cites. Only sections marked for customers can enter the pack, and the model writes the reply body only: code adds the greeting and closing (set in `data/style.json`) and produces a second copy with the citation markers removed, which is what the customer would read. For a vague ticket the manual does not cover (`LOW_CONFIDENCE`), the model may not answer: it may only write a tailored **information request** (what exactly happens, which sign-in method, which time zone), using the closest sections to ask relevant questions, with the same kind of check. A rejected reply is replaced by the first draft (or the standard request), and the trace says so. The check is weaker than the word-for-word citation check, and the model stage is covered by unit tests with stand-in models. It was also run by hand with Claude Desktop as the model through MCP (an answer, information requests, and deliberately wrong replies that the guard refused). Nothing is measured, and the in-process `model=` path has not been connected to a real model. Details and limits: [docs/model_stage.md](docs/model_stage.md).
+The core has no language model. The model stage adds one behind a guard: it receives a prepared **context pack** (the ticket, the plan, open incidents, the manual sections it may use, the first draft, the escalation path and the reply style rules), may write the reply in its own words, and may flag the ticket as suspicious. It runs only after the rules and the search have said "answer", so it can only turn an answer into an escalation, never the reverse. Its reply must pass a **grounding check**: every sentence cited, every cited section allowed, every number and plan name found in the section it cites. Only sections marked for customers can enter the pack, and the model writes the reply body only: code adds the greeting and closing (set in `data/style.json`) and produces a second copy with the citation markers removed, which is what the customer would read. For a vague ticket the manual does not cover (`LOW_CONFIDENCE`), the model may not answer: it may only write a tailored **information request** (what exactly happens, which sign-in method, which time zone), using the closest sections to ask relevant questions, with the same kind of check. A rejected reply is replaced by the first draft (or the standard request), and the trace says so. The check is weaker than the word-for-word citation check, and the model stage is covered by unit tests with stand-in models. It was also run by hand with Claude Desktop as the model through MCP (an answer, information requests, and deliberately wrong replies that the guard refused). Nothing is measured. The in-process path can also use a local model through Ollama (`SUPPORTGUARD_MODEL=ollama:<model>`, see [docs/model_stage.md](docs/model_stage.md)); that was tried by hand, not measured. Details and limits: [docs/model_stage.md](docs/model_stage.md).
 
 ```
 ticket -> door -> classifier -> rules -> BM25 search -> first draft
@@ -215,7 +228,7 @@ Numbers produced by `evals/run_evals.py`. The full reports are in `evals/results
 - "Wrong draft sent to a customer" is 0 because no ticket is ever sent automatically. What the metric checks is that no wrong or invented draft was produced for the agent (hallucination: 0 of 19 on the examples, 0 of 3 in each held-out set).
 - What is still wrong in v0.2: 5 answerable tickets are held back. For 4 of them the right section is the top search result, so the agent still gets it in the brief; for B-08 it is only third (KB-402 outranks KB-403). One non-English ticket (B-07) is held back as `LOW_CONFIDENCE` instead of `SECURITY`. Across the 6 answerable held-out tickets, the right section is first in 5 and third in 1.
 
-### What I changed between versions
+### What changed between versions
 
 **v0.1 → v0.2** (after the first held-out run; each change is general and has tests, with near-miss phrases that must stay quiet):
 
@@ -290,12 +303,15 @@ supportguard/
 │   ├── governance.py      # knowledge linter (see docs/knowledge_standard.md)
 │   ├── mcp_server.py      # the manual and the triage as tools for AI assistants (see docs/mcp.md)
 │   ├── model_stage.py     # context pack, model interface, grounding check (see docs/model_stage.md)
+│   ├── ollama_model.py    # connects a local Ollama model to the model stage (SUPPORTGUARD_MODEL)
+│   ├── semantic.py        # optional meaning check: embedding models that only compare (see above)
 │   ├── triage.py          # the pipeline, stage by stage
 │   ├── company.py, cases.py, demo.py, static/   # demo page and its backend
 ├── data/
 │   ├── kb/orbitly_manual.md     # the synthetic manual (the only source for replies)
 │   ├── kb/metadata.json         # owner, audience, sensitivity, review dates per section
 │   ├── style.json               # reply style rules for the model, greeting and closing
+│   ├── semantic.json            # thresholds of the meaning check (unset: shadow mode)
 │   └── company.json             # company profile, actions, reason-code definitions, escalation paths
 ├── docs/
 │   ├── how_it_works.md    # plain-language walkthrough
@@ -311,9 +327,11 @@ supportguard/
 │   ├── cases.jsonl        # 34 example tickets with answer keys
 │   ├── heldout/           # ticket files written by other agents, run before any fix
 │   ├── results/           # reports of those runs, kept as they came out
-│   ├── holdout.py, run_evals.py
+│   ├── semantic_tickets.json, semantic_heldout.json   # tickets for the meaning check (tuning set, then a set run once)
+│   ├── holdout.py, run_evals.py, semantic_report.py
+├── CHANGELOG.md, requirements-semantic.txt   # release notes; optional packages for the meaning check
 ├── examples/, scripts/    # sample payload, made-up n8n tickets; seed_db, send_ticket, import_kb, try_kb, coverage tools, model_demo
-└── tests/                 # 423 tests (pytest)
+└── tests/                 # more than 400 tests (pytest)
 ```
 
 ## Limitations
@@ -324,7 +342,7 @@ supportguard/
 
 - **The drafter is extractive and uses one section.** It copies a whole short section (up to 4 sentences; for a longer one, its first sentence plus the best-matching others), so a ticket that asks two things gets an answer to one of them, and a copied answer can be correct and still not what the customer asked. The reply is stiff on purpose: it cannot say anything the manual does not say. The citation checker is independent of the drafter, but with this drafter it cannot fail (every sentence is copied from the section it cites). Its tests use hand-written bad drafts: a made-up ID, the wrong section, an uncited sentence, an invented sentence, one changed number. It checks exact text, so a drafter that rephrases would need a different check.
 
-- **The model stage is only lightly verified.** The guard (grounding check, fall-back, never loosening a route) is covered by unit tests with stand-in models, and a few tickets were run by hand with Claude Desktop as the model through MCP. No real model was connected to the in-process `model=` path, the quality of real replies is not measured, and the numbers in this README do not include this stage. The grounding check is lexical: it rejects invented numbers, plan names, sections and off-topic sentences, but a wrong claim made with the section's own words ("can" turned into "cannot") passes. A person reads every reply.
+- **The model stage is only lightly verified.** The guard (grounding check, fall-back, never loosening a route) is covered by unit tests with stand-in models. A real model can be connected locally with Ollama (`SUPPORTGUARD_MODEL=ollama:<model>`, `app/ollama_model.py`), and a few tickets were run by hand with it and with Claude Desktop as the model through MCP, but the quality of real replies is not measured and the numbers in this README do not include this stage ([#3](https://github.com/darkito123/supportguard/issues/3)). The grounding check is lexical: it rejects invented numbers, plan names, sections and off-topic sentences, but a wrong claim made with the section's own words ("can" turned into "cannot") passes. A person reads every reply.
 
 - **The information request fits problem reports, not product questions.** For a ticket the manual does not cover, the model may only ask for details, and code always adds a request for a screenshot and a timestamp. That suits "my calendar is an hour off" but not "does Orbitly sync with Apple iCloud?", where the useful output is a short holding reply and a person who answers. Seen in a test with Claude Desktop: the AI asked an unhelpful question and flagged the screenshot request itself as not fitting. A second kind of request (a holding reply) is on the roadmap.
 
@@ -333,13 +351,24 @@ supportguard/
 - 34 cases is a regression suite, not a statistically robust benchmark.
 - **English only.** The phrase lists and the manual vocabulary are English. A ticket in another language is mostly held back as `LOW_CONFIDENCE` because the manual has none of its words: a person still sees it, but the reason shown is the wrong one, and a security problem described in French is not recognised as security.
 
+## Known limits in v1.0
+
+Each one is an open issue with the evidence behind it. None is hidden in the numbers above.
+
+- Escalation rules are phrase-based and English-only ([#1](https://github.com/darkito123/supportguard/issues/1)).
+- The coverage check holds back some answerable tickets; the optional meaning check only reorders the closest sections and never releases a ticket ([#2](https://github.com/darkito123/supportguard/issues/2)).
+- Drafts written by a language model are not measured ([#3](https://github.com/darkito123/supportguard/issues/3)).
+- There is no fresh, untouched set for the full routing: the v0.2 numbers are an upper bound ([#4](https://github.com/darkito123/supportguard/issues/4)).
+- A ticket with two problems is escalated if one of them is risky, but two harmless problems get one answer, not two ([#5](https://github.com/darkito123/supportguard/issues/5)).
+- Prompt-injection handling has a first test file written by the author, not an independent set ([#6](https://github.com/darkito123/supportguard/issues/6)).
+
 ## Roadmap
 
-Built (MVP): webhook door, SQL diagnostics, rules, BM25 search with coverage check, extractive drafter, citation validator, case file with prepared messages, knowledge linter, MCP server (tools for AI assistants), model stage with grounding check (unit-tested with stand-in models, run by hand with Claude Desktop), evaluation harness, demo page.
+Built (v1.0): webhook door, SQL diagnostics, rules, BM25 search with coverage check, extractive drafter, citation validator, case file with prepared messages, knowledge linter, MCP server (tools for AI assistants), model stage with grounding check (unit-tested with stand-in models, run by hand with Ollama and Claude Desktop), optional meaning check (embedding models that only compare), evaluation harness, demo page, and the live demo inside Orbitly.
 
 Planned, in this order:
 
-- [ ] **Language-model "understand" stage.** The model reads the ticket and proposes an outcome code (answerable from the manual / related but not in the manual / needs more information / out of scope), the right manual section, and whether two problems were asked. The rules stay as the floor: the model may only *add* escalations, and every sentence it drafts still goes through the citation validator. It is tested with a fake model, and measured on the same tickets as the rules, so the gain is a number
+- [ ] **Language-model "understand" stage.** A first piece exists: with a model connected, the "rescue" can release a ticket that the word check held back only because of unfamiliar words (never one that a rule sent to a person). The full stage is not built. It would have the model read the ticket and propose an outcome code (answerable from the manual / related but not in the manual / needs more information / out of scope), the right manual section, and whether two problems were asked. The rules stay as the floor: the model may only *add* escalations, and every sentence it drafts still goes through the citation validator. It is tested with a fake model, and measured on the same tickets as the rules, so the gain is a number
 - [ ] **Knowledge feedback from the model.** When the model sees that a question could have been answered if the manual documented it, it proposes the missing section as a draft for the owner to review, following the contributor guide. It only proposes: nothing enters the manual without an owner's review. Off by default, to limit cost
 - [ ] **A holding reply for product questions the manual does not cover** (no screenshot request, a person answers), next to the information request for problem reports
 - [ ] **A `needs more information` outcome.** Today a vague ticket is escalated as `LOW_CONFIDENCE` with a prepared message asking for details; it should have its own code
@@ -347,7 +376,7 @@ Planned, in this order:
 - [ ] **Outside tools for the model.** SupportGuard already offers its own tools as an MCP server; this item is the other direction: the stage that understands a ticket calling outside tools (account state, status), with each tool's own documentation as context
 - [ ] A fresh, untouched set of held-out tickets, and one that includes tickets with two problems
 - [ ] Italian and other-language test tickets
-- [ ] Prompt-injection cases (tickets that try to override instructions)
+- [ ] A prompt-injection set written by someone other than the author (a first set is in `tests/test_two_problems_and_injection.py`)
 
 ## License
 

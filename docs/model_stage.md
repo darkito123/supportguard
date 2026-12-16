@@ -54,7 +54,7 @@ The warmth of the final message lives in two places. The wording follows the rul
 
 Two copies come out. The **reviewer's copy** keeps the `[KB-xxx]` markers so a person can check each sentence against its section. The **customer copy** has no markers and no mention of the manual (`customer_copy` in the case file, and in the result of `verify_reply`). The style rules are written from general support practice. They are deliberately generic and contain no company-specific wording.
 
-## Two ways to use it
+## Three ways to use it
 
 **1. With an AI assistant, through MCP (no extra credentials).** The assistant is the model:
 
@@ -62,13 +62,16 @@ Two copies come out. The **reviewer's copy** keeps the `[KB-xxx]` markers so a p
 2. The assistant writes the reply body, one sentence per line, each ending with `[KB-xxx]`, and decides `risk`.
 3. `verify_reply` runs the grounding check (and the risk verdict) and returns either the final draft with the standard greeting and closing, or the problems.
 
-**2. In code**, with anything that has a `review(pack) -> dict` method: `triage_ticket(conn, ticket_id, model=...)`. `OfflineStub` is a stand-in with no AI in it; `python scripts/model_demo.py` shows three stand-in models (a faithful one, one that invents a number, one that always flags) on four tickets, offline.
+**2. With a local model through Ollama (free, nothing leaves the computer).** Pull a model (`ollama pull <model>`), then start SupportGuard with `SUPPORTGUARD_MODEL=ollama:<model>` (`OLLAMA_HOST` if Ollama is not on the default port). `app/ollama_model.py` only talks to the model; what it may do and how its answer is checked is decided in `app/model_stage.py`. With nothing set, SupportGuard works exactly as before, and if Ollama is off, slow or returns nonsense the pipeline keeps the first draft.
+
+**3. In code**, with anything that has a `review(pack) -> dict` method: `triage_ticket(conn, ticket_id, model=...)`. `OfflineStub` is a stand-in with no AI in it; `python scripts/model_demo.py` shows three stand-in models (a faithful one, one that invents a number, one that always flags) on four tickets, offline.
 
 ## What was checked, and what was not
 
 - **Checked, by tests (`tests/test_model_stage.py`):** the grounding check against invented numbers, invented plans, wrong or made-up sections, uncited text and off-topic sentences; the model never asked when a rule already routed the ticket to a person; a model can never loosen a route; a crashing or malformed model falls back to the first draft; restricted sections stay out of the pack; information requests (tailored, no cause stated, at most four asks, no answer instead of a question, never for a flagged ticket), the audience filter, the style file, paragraph handling and the customer copy; the MCP tools. The guard was also run with six deliberate breakages (number check switched off, audience filter off, support threshold at zero, the model's flag ignored, the flagged-ticket guard removed, the evidence request dropped), and the tests catch each one. The last one was not caught until a test was added.
 - **Also checked, by hand and not measured:** Claude Desktop as the model, through MCP: a drafted answer, two information requests for vague tickets, and three deliberately wrong replies, each refused by `verify_reply` (an invented cause, a request for data the ticket gave no reason to ask, an invented number).
-- **Not checked:** the in-process `model=...` path with a real model. Nothing here measures how good a real model's replies are, and the evaluation numbers in the README do not include this stage.
+- **Also checked, by hand and not measured:** the in-process path with a real local model through Ollama. The connector itself is covered by tests against a fake Ollama server (`tests/test_ollama_model.py`).
+- **Not checked:** how good a real model's replies are. Nothing here measures that, and the evaluation numbers in the README do not include this stage.
 
 ## Open incidents and escalation paths
 

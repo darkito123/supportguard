@@ -32,7 +32,7 @@ Use `--only deploy build administer` to import just some top-level folders, `--s
 
 ## What the n8n run showed (3 December 2026 copy: 1,384 pages, 3,348 sections)
 
-Twelve made-up tickets in [`examples/n8n_tickets.json`](../examples/n8n_tickets.json): five answerable, five that must go to a person, one vague, one off-topic. 11 of 12 went where I guessed first. **That is a smoke test and not a measurement:** I wrote the tickets, and two small rule changes (below) were made after seeing the first run, so 11 of 12 is tuned. The tickets are not an answer key.
+Twelve made-up tickets in [`examples/n8n_tickets.json`](../examples/n8n_tickets.json): five answerable, five that must go to a person, one vague, one off-topic. 11 of 12 went where the author guessed first. **That is a smoke test and not a measurement:** I wrote the tickets, and two small rule changes (below) were made after seeing the first run, so 11 of 12 is tuned. The tickets are not an answer key.
 
 - Good: a webhook test-versus-production question, a Google OAuth redirect error and queue mode each got the right page, and the draft is the page's own sentences, cited.
 - Weak, and honest: for "run a workflow every morning at 8" the closest page was a tutorial, not the Schedule Trigger page, so the draft is correct but not what was asked. For "old executions disappear after a few days" nothing was drafted (`LOW_CONFIDENCE`): the vocabulary check holds it back. The extractive drafter copies sentences and cannot tell a tutorial from a reference page. The model stage exists to do better, but nothing here measures it.

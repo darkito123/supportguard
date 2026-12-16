@@ -12,6 +12,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -r requirements.txt
+      - run: pip install numpy
       - run: python -m pytest
         env:
           WEBHOOK_SECRET: demo-secret
