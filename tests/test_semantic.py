@@ -3,8 +3,9 @@ RULES for releasing a held-back ticket, not the model. The real model is judged 
 import hashlib
 import re
 
-import numpy as np
 import pytest
+
+np = pytest.importorskip("numpy", reason="numpy is optional (requirements-semantic.txt)")
 
 from app import triage as triage_module
 from app.cases import find_case
