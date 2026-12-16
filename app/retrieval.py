@@ -88,6 +88,7 @@ january february march april may june july august september october november dec
 afternoon evening tonight tonite midnight noon
 ok okay screenshot screenshots error errors click clicked clicking tap tapped tapping press pressed pressing
 wife husband partner mum mom dad mother father friend friends family boss manager kids kid child
+compare compared comparing comparison different differently differ differs
 """.split())
 
 # Customer words for something the manual names differently. Applied to the ticket's words only.

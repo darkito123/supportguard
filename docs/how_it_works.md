@@ -21,7 +21,7 @@ Take this ticket: *"Is there a way to force my Outlook calendar to resync right 
 | 3 | **History** | SQL looks up earlier contacts on the same topic (7 days) and open incidents | 0 earlier contacts, no incident |
 | 4 | **Rules** | One deterministic rule per reason code: security, billing, data loss, legal, outage, repeat contact, priority customer. Then the scope check (is this support at all?) | No rule fired, in scope |
 | 5 | **Retrieve** | BM25 ranks the manual sections against the ticket. A *coverage check* decides whether the best section really covers the question | Covered: KB-205 |
-| 6 | **Draft** | The drafter copies up to three sentences from the one best section, word for word, each followed by its `[KB-xxx]` tag | Two sentences from KB-205 |
+| 6 | **Draft** | The drafter copies the one best section (up to four sentences; a longer section gives its first sentence plus the best-matching ones), word for word, each followed by its `[KB-xxx]` tag | Two sentences from KB-205 |
 | 7 | **Validate** | A separate checker reads only the draft and the manual: greeting and closing present, every sentence cited, cited section exists, the sentence is really in it | Passed |
 | 8 | **Hand-off** | Everything is packed into the case file for the agent | Draft, citations, history, next step |
 

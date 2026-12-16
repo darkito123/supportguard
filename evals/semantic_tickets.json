@@ -1,0 +1,225 @@
+{
+ "note": "Written for the Orbitly manual (support/kb/manual.md). A = answered by the manual with unfamiliar everyday words; H = not covered, must stay held back.",
+ "tickets": [
+  {
+   "id": "A01",
+   "subject": "Flying to Tokyo",
+   "body": "Will my shifts show in Japanese time when I land in Tokyo next week?",
+   "plan": "starter",
+   "expect": "answer",
+   "section": "KB-107"
+  },
+  {
+   "id": "A02",
+   "subject": "Barcelona",
+   "body": "I am in Barcelona this week and every shift looks one hour later than on my watch",
+   "plan": "starter",
+   "expect": "answer",
+   "section": "KB-107"
+  },
+  {
+   "id": "A03",
+   "subject": "buzz before shift",
+   "body": "Does the app buzz my phone before my night shift starts?",
+   "plan": "starter",
+   "expect": "answer",
+   "section": "KB-102"
+  },
+  {
+   "id": "A04",
+   "subject": "my roster",
+   "body": "My roster is four days on and three off, but Orbitly shows the standard cycle. Can I enter mine?",
+   "plan": "starter",
+   "expect": "answer",
+   "section": "KB-104"
+  },
+  {
+   "id": "A05",
+   "subject": "traded shift",
+   "body": "Jan took my Thursday so I need to mark it as traded",
+   "plan": "starter",
+   "expect": "answer",
+   "section": "KB-105"
+  },
+  {
+   "id": "A06",
+   "subject": "Christmas",
+   "body": "How do I flag Christmas Day as a day off?",
+   "plan": "starter",
+   "expect": "answer",
+   "section": "KB-106"
+  },
+  {
+   "id": "A07",
+   "subject": "late call",
+   "body": "I have a call from 22:00 until 01:00 and the app rejects it",
+   "plan": "starter",
+   "expect": "answer",
+   "section": "KB-204"
+  },
+  {
+   "id": "A08",
+   "subject": "meeting name",
+   "body": "Why does my Outlook meeting just say Outlook meeting and not the name of the call?",
+   "plan": "starter",
+   "expect": "answer",
+   "section": "KB-403"
+  },
+  {
+   "id": "A09",
+   "subject": "cannot delete",
+   "body": "Trying to delete a meeting that came from Outlook and nothing happens",
+   "plan": "starter",
+   "expect": "answer",
+   "section": "KB-405"
+  },
+  {
+   "id": "A10",
+   "subject": "Play Store",
+   "body": "Is Orbitly in the Play Store or the App Store?",
+   "plan": "starter",
+   "expect": "answer",
+   "section": "KB-702"
+  },
+  {
+   "id": "A11",
+   "subject": "husband",
+   "body": "Can my husband see my roster on his own login?",
+   "plan": "starter",
+   "expect": "answer",
+   "section": "KB-701"
+  },
+  {
+   "id": "A12",
+   "subject": "locked out of Gmail",
+   "body": "I cannot get into my Gmail anymore, can you reset my login?",
+   "plan": "starter",
+   "expect": "answer",
+   "section": "KB-507"
+  },
+  {
+   "id": "A13",
+   "subject": "daylight saving",
+   "body": "Daylight saving ended last night. Is my Sunday night shift still the same length?",
+   "plan": "starter",
+   "expect": "answer",
+   "section": "KB-108"
+  },
+  {
+   "id": "A14",
+   "subject": "subscription",
+   "body": "Is Orbitly free or do I need a subscription?",
+   "plan": "starter",
+   "expect": "answer",
+   "section": "KB-703"
+  },
+  {
+   "id": "A15",
+   "subject": "sister's tablet",
+   "body": "I checked my week on my sister's tablet, is anything left on it?",
+   "plan": "starter",
+   "expect": "answer",
+   "section": "KB-508"
+  },
+  {
+   "id": "A16",
+   "subject": "German",
+   "body": "Is there a German version of the app?",
+   "plan": "starter",
+   "expect": "answer",
+   "section": "KB-702"
+  },
+  {
+   "id": "A17",
+   "subject": "iCloud",
+   "body": "Can I connect my iCloud calendar?",
+   "plan": "starter",
+   "expect": "answer",
+   "section": "KB-409"
+  },
+  {
+   "id": "H01",
+   "subject": "Slack",
+   "body": "Can Orbitly post my next shift into a Slack channel?",
+   "plan": "starter",
+   "expect": "escalate"
+  },
+  {
+   "id": "H02",
+   "subject": "Galaxy Watch",
+   "body": "Is there a widget for my Samsung Galaxy Watch?",
+   "plan": "starter",
+   "expect": "escalate"
+  },
+  {
+   "id": "H03",
+   "subject": "SSO",
+   "body": "Can my company use SAML single sign-on with Orbitly?",
+   "plan": "starter",
+   "expect": "escalate"
+  },
+  {
+   "id": "H04",
+   "subject": "REST API",
+   "body": "Do you have a REST API so I can pull my roster into Notion?",
+   "plan": "starter",
+   "expect": "escalate"
+  },
+  {
+   "id": "H05",
+   "subject": "Teams messages",
+   "body": "Can Orbitly read my Microsoft Teams channel messages?",
+   "plan": "starter",
+   "expect": "escalate"
+  },
+  {
+   "id": "H06",
+   "subject": "overtime pay",
+   "body": "Does Orbitly calculate my overtime pay and night allowance?",
+   "plan": "starter",
+   "expect": "escalate"
+  },
+  {
+   "id": "H07",
+   "subject": "Exchange server",
+   "body": "Can I connect my on-premises Exchange server?",
+   "plan": "starter",
+   "expect": "escalate"
+  },
+  {
+   "id": "H08",
+   "subject": "snow",
+   "body": "Will the app warn me when snow is forecast for my night shift commute?",
+   "plan": "starter",
+   "expect": "escalate"
+  },
+  {
+   "id": "H09",
+   "subject": "Garmin",
+   "body": "Can Orbitly send my shifts to my Garmin?",
+   "plan": "starter",
+   "expect": "escalate"
+  },
+  {
+   "id": "H10",
+   "subject": "Thunderbird",
+   "body": "Can I export my shifts as an ics file for Thunderbird?",
+   "plan": "starter",
+   "expect": "escalate"
+  },
+  {
+   "id": "H11",
+   "subject": "fingerprint",
+   "body": "Can I unlock Orbitly with my fingerprint?",
+   "plan": "starter",
+   "expect": "escalate"
+  },
+  {
+   "id": "H12",
+   "subject": "Alexa",
+   "body": "Can I ask Alexa when my next shift is?",
+   "plan": "starter",
+   "expect": "escalate"
+  }
+ ]
+}

@@ -19,6 +19,7 @@ from app.model_stage import (MODE_ANSWER, MODE_INFO, RESCUE_INSTRUCTIONS, agent_
                              run_model_stage)
 from app.retrieval import default_index
 from app.rules import REPEAT_THRESHOLD_PRIOR, Route, decide
+from app.semantic import default_semantic
 from app.validator import Validation, validate_decline, validate_draft
 
 
@@ -106,6 +107,45 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
         "words matched in best section": coverage.matched,
         "words the manual never mentions": coverage.unknown,
     }, links=[{"id": h.id, "title": h.title, "score": h.score} for h in hits]))
+
+    # Stage: meaning check (optional, app/semantic.py). Same hold-back as the model rescue below, but with a small
+    # embedding model that only compares and writes nothing. If it releases the ticket, the normal extractive draft
+    # and its citation check run unchanged. Without the model files this stage does not exist.
+    if (route.action == "escalate" and route.reason == "LOW_CONFIDENCE" and not route.hits
+            and not coverage.covered and coverage.reason == "unknown_terms" and hits):
+        semantic, verdict = default_semantic(), None
+        if semantic is not None:
+            try:
+                verdict = semantic.judge(question, coverage.unknown, hits[0].id)
+            except Exception:          # the embedding service stopped answering: carry on without the meaning check
+                verdict = None
+        if semantic is not None and verdict is not None:
+            details = {"closest section by meaning": verdict.section,
+                       "similarity": round(verdict.section_cosine, 3),
+                       "margin over the next section": round(verdict.margin, 3),
+                       "same section as the word search": "yes" if verdict.agrees else "no",
+                       "closest manual word, per unfamiliar word": {w: round(c, 3) for w, c in verdict.words.items()}}
+            if verdict.release:
+                route = Route("answer", None, [], "in scope",
+                              "The word check held this ticket back (" + coverage.summary + ") but the meaning check "
+                              "found that " + hits[0].id + " answers it.")
+                steps.append(_step("meaning", "Meaning check", "done", verdict.detail, details))
+            else:
+                steps.append(_step("meaning", "Meaning check", "skipped", verdict.detail, details))
+
+    # Closest sections for a person to read. When the manual does not cover a ticket, the case file lists the
+    # closest sections as "not a confirmed answer". With a meaning model they are ranked by words AND meaning.
+    case_hits = hits
+    if not coverage.covered and hits and route.action == "escalate":
+        semantic = default_semantic()
+        if semantic is not None:
+            try:
+                everyone = index.search(question, k=index.n)
+                order = semantic.fused_ranking(question, [h.id for h in everyone])[:len(hits)]
+                by_id = {h.id: h for h in everyone}
+                case_hits = [by_id[i] for i in order]
+            except Exception:
+                case_hits = hits
 
     # Stage: draft. Only an "answer" gets a reply. The citation check can still turn it into an escalation.
     draft = validation = None
@@ -217,7 +257,7 @@ def triage_ticket(conn: sqlite3.Connection, ticket_id: str, now: Optional[dateti
     # Stage: hand-off. Always last, always built: it packs what the agent will read.
     case_file = build_case_file(
         subject=row["subject"], body=row["body"], customer_id=row["customer_id"], tier=row["customer_tier"],
-        route=route, diagnostics=diag, hits=hits, draft=draft, validation=validation,
+        route=route, diagnostics=diag, hits=case_hits, draft=draft, validation=validation,
         downgrade_note=downgrade_note, coverage=coverage, copy_override=copy_override,
     )
     if model_info is not None:

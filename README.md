@@ -30,6 +30,18 @@ For each ticket SupportGuard chooses one of three routes and builds the case fil
 
 The target use is to cut routine handling from minutes of searching and writing to a short review. That is a hypothesis from the author's own support work, **not a result of this project**: the harness measures routing and citation quality on synthetic tickets, not handling time. The risk of this design is reviewer over-trust, which is why every claim carries its citation: checking takes seconds.
 
+## See it working
+
+SupportGuard runs inside [Orbitly](https://github.com/darkito123/orbitly), a personal shift planner, as the support desk behind its "Report a problem" button. These are tickets from Orbitly's demo, with invented customers.
+
+A ticket the manual does not cover and that involves money goes to a person. The case file says why, shows the closest sections as "not a confirmed answer", asks only for what is still missing, and prepares a note for the next level that is never sent to the customer:
+
+![A billing ticket handed to a person: reason code, closest manual sections, and the note for the next level](docs/screenshots/desk-escalate.png)
+
+A ticket the manual does cover gets a draft copied from the manual, and the reply box checks every statement against the manual before a person sends it. No language model is needed for this: the draft is extractive.
+
+![A ticket answered from the manual: the draft and the check of each statement](docs/screenshots/desk-answer.png)
+
 ## Architecture
 
 ```mermaid
@@ -63,6 +75,26 @@ Webhook checks run in a fixed order: signature (`401`), JSON (`400`), schema (`4
 | Evaluation | `evals/run_evals.py` runs example and held-out tickets and writes a metrics report |
 
 A plain-language walkthrough of how the decision is made is in [`docs/how_it_works.md`](docs/how_it_works.md), and the technical terms are explained in [`docs/glossary.md`](docs/glossary.md).
+
+## The meaning check: a small model that only compares
+
+The word check holds a ticket back when it uses a topic word the manual never mentions. That is what stops "Does Orbitly sync with Apple iCloud Calendar?" from being answered with the Google Calendar section. It also holds back "I'm on holiday in Thailand and the times are 6 hours off", although the manual answers that in a section about travel and time zones.
+
+I tried to fix the second kind with embedding models, which turn text into numbers so that texts with a similar meaning end up close together. The honest result is that **they find the right section better than the word search, but they cannot decide whether a ticket is answered.**
+
+| Right section ranked first | Tuning tickets (14 answerable) | Held-out tickets (11 answerable) |
+|---|---|---|
+| Word search | 5 | 7 |
+| all-MiniLM-L6-v2 (2021) | 9 | not run |
+| EmbeddingGemma 300M | 11 | 7 |
+| Qwen3-Embedding 0.6B | 11 | 6 |
+| Word search + both models combined | 12 | 7 |
+
+- On the tuning tickets the combination looks good. On 11 tickets I had not tuned against, it is exactly as good as the word search alone. Part of the first number was fitted to the tickets, which is why the held-out column exists.
+- Closeness scores do not separate "the manual answers this" from "the manual does not": a trap ("Can Orbitly post to Slack?") scored 0.58, higher than several correct answers (0.37 to 0.44). A threshold high enough to block the traps blocks most answerable tickets. So a model **never releases** a held-back ticket here; the stage that decides is the language-model rescue (`SUPPORTGUARD_MODEL`) or a person.
+- What the meaning check does is reorder the "closest manual sections (not a confirmed answer)" that a person sees on a held-back ticket. It is optional and off by default.
+
+To try it: `ollama pull embeddinggemma`, then `SUPPORTGUARD_EMBEDDINGS=ollama:embeddinggemma` (several models can be listed, separated by commas), or put an ONNX model in `models/minilm/` and `pip install -r requirements-semantic.txt`. `python -m evals.semantic_report --set evals/semantic_tickets.json --no-examples` prints the table above for your own manual; the thresholds in `data/semantic.json` stay unset (shadow mode: the numbers are written into the trace and change nothing).
 
 ## Quickstart
 
@@ -290,7 +322,7 @@ supportguard/
 
 - **The coverage check is vocabulary-based, and tuned on the example cases.** The manual search (BM25) scores how well words match, which cannot tell "the manual covers this" from "the manual shares a few words with this". Coverage therefore also looks for question words the manual has never seen (`apple`, `iCloud`, `GraphQL`). On the 30 example tickets this holds back all 6 traps but also 3 of the 12 answerable tickets (AC-06, AC-08, AC-12), because they use words the manual does not (`lisbon`, `unauthorized`, `report`). On the held-out tickets it held back 5 of 6 answerable ones (customer words such as `deputy`, `front desk`, `migrating`, `historical`). A small synonym list (`bump`, `dump`, `resend`, `deputy`) fixed some of them, but it was written after seeing those tickets, and it cannot be the real fix: only a model that understands the ticket can tell a customer's own nouns from a feature the manual lacks. Also, search ranked the wrong section first for one held-out ticket (KB-402 over KB-403 for a webhook retry question, because both mention retries). The design leans toward holding back, since a human reviews anyway and a wrong draft is the worse error. A word list (`FILLER`) and two thresholds were set while looking at these cases, so the numbers will be optimistic for new tickets. The score floor (5.0) is a guess: no example case needs it, it only stops vague one-word questions such as "seats".
 
-- **The drafter is extractive and uses one section.** It copies up to 3 sentences from the best-matching section, so a ticket that asks two things gets an answer to one of them, and a copied sentence can be correct and still not what the customer asked. The reply is stiff on purpose: it cannot say anything the manual does not say. The citation checker is independent of the drafter, but with this drafter it cannot fail (every sentence is copied from the section it cites). Its tests use hand-written bad drafts: a made-up ID, the wrong section, an uncited sentence, an invented sentence, one changed number. It checks exact text, so a drafter that rephrases would need a different check.
+- **The drafter is extractive and uses one section.** It copies a whole short section (up to 4 sentences; for a longer one, its first sentence plus the best-matching others), so a ticket that asks two things gets an answer to one of them, and a copied answer can be correct and still not what the customer asked. The reply is stiff on purpose: it cannot say anything the manual does not say. The citation checker is independent of the drafter, but with this drafter it cannot fail (every sentence is copied from the section it cites). Its tests use hand-written bad drafts: a made-up ID, the wrong section, an uncited sentence, an invented sentence, one changed number. It checks exact text, so a drafter that rephrases would need a different check.
 
 - **The model stage is only lightly verified.** The guard (grounding check, fall-back, never loosening a route) is covered by unit tests with stand-in models, and a few tickets were run by hand with Claude Desktop as the model through MCP. No real model was connected to the in-process `model=` path, the quality of real replies is not measured, and the numbers in this README do not include this stage. The grounding check is lexical: it rejects invented numbers, plan names, sections and off-topic sentences, but a wrong claim made with the section's own words ("can" turned into "cannot") passes. A person reads every reply.
 

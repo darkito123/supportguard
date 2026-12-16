@@ -12,9 +12,11 @@ section (a ticket that asks two things gets an answer to one; the person adds th
 A language model can later replace `write_draft`; the checker in app/validator.py is what keeps
 such a drafter honest.
 
-Which sentences? Those that share the most words with the question (same word matching as the
-search), at most MAX_SENTENCES, kept in the order of the manual. If no sentence shares a word,
-the section's first sentence is used.
+Which sentences? A section of up to MAX_SENTENCES sentences is used whole: every manual section is
+a short answer to one question, and the whole of it, in the manual's own order, reads as an answer
+(picking single sentences out of it produced replies that skipped the point). A longer section gives
+its first sentence, which states the answer, plus the sentences that share the most words with the
+question (same word matching as the search), MAX_SENTENCES in all, kept in the order of the manual.
 
 The greeting and the closing are fixed text that makes no claim about the product or the account.
 """
@@ -26,9 +28,9 @@ from app.kb import load_articles
 from app.profile import BRAND, DECLINE_TOPICS
 from app.retrieval import terms
 
-MAX_SENTENCES = 3
+MAX_SENTENCES = 4
 
-GREETING = f"Hello,\n\nThanks for contacting {BRAND} support. Here is what our manual says:"
+GREETING = f"Hello,\n\nThanks for contacting {BRAND} support."
 CLOSING = f"Please let us know if anything here is unclear.\n\n{BRAND} Support"
 
 DECLINE_TEXT = (
@@ -52,15 +54,16 @@ def split_sentences(text: str) -> List[str]:
 
 def pick_sentences(question: str, section_text: str) -> List[str]:
     sentences = split_sentences(section_text)
+    if len(sentences) <= MAX_SENTENCES:
+        return sentences
     wanted = {stem for stem, _ in terms(question, drop_filler=True)}
     scored = []
-    for position, sentence in enumerate(sentences):
+    for position, sentence in enumerate(sentences[1:], start=1):
         overlap = len(wanted & {stem for stem, _ in terms(sentence)})
         scored.append((overlap, position, sentence))
-    best = sorted((s for s in scored if s[0] > 0), key=lambda s: (-s[0], s[1]))[:MAX_SENTENCES]
-    if not best:
-        best = scored[:1]
-    return [sentence for _, _, sentence in sorted(best, key=lambda s: s[1])]
+    best = sorted((s for s in scored if s[0] > 0), key=lambda s: (-s[0], s[1]))[:MAX_SENTENCES - 1]
+    chosen = [(0, sentences[0])] + [(position, sentence) for _, position, sentence in best]
+    return [sentence for _, sentence in sorted(chosen)]
 
 
 def write_draft(question: str, section_id: str) -> str:

@@ -48,21 +48,21 @@ def test_a_draft_uses_one_section_only_and_at_most_the_maximum_number_of_sentenc
     assert draft.count("[KB-204]") <= MAX_SENTENCES
 
 
-def test_sentences_that_share_words_with_the_question_are_chosen_in_manual_order():
+def test_a_short_section_is_used_whole_in_the_manual_order():
     text = "Alpha one. The reset link stays valid for 60 minutes. Gamma three. Reset link email arrives."
-    picked = pick_sentences("My reset link email", text)
-    assert picked == ["The reset link stays valid for 60 minutes.", "Reset link email arrives."]
+    assert pick_sentences("My reset link email", text) == split_sentences(text)
 
 
-def test_only_the_best_matching_sentences_are_kept_when_there_are_more_than_the_maximum():
-    text = ("Reset link alpha beta. Reset one. Reset link alpha. Reset link two. Reset three.")
-    picked = pick_sentences("reset link alpha beta", text)
-    assert len(picked) == MAX_SENTENCES == 3
-    assert picked == ["Reset link alpha beta.", "Reset link alpha.", "Reset link two."]
+def test_a_long_section_gives_its_first_sentence_and_the_best_matching_others_in_manual_order():
+    text = "Reset link alpha beta. Reset one. Reset link alpha. Reset link two. Reset three."
+    picked = pick_sentences("reset link alpha", text)
+    assert len(picked) == MAX_SENTENCES == 4
+    assert picked == ["Reset link alpha beta.", "Reset one.", "Reset link alpha.", "Reset link two."]
 
 
-def test_when_no_sentence_matches_the_first_sentence_is_used():
-    assert pick_sentences("zebra giraffe", "First one. Second one.") == ["First one."]
+def test_when_no_sentence_of_a_long_section_matches_only_the_first_is_used():
+    text = "First one. Second two. Third three. Fourth four. Fifth five."
+    assert pick_sentences("zebra giraffe", text) == ["First one."]
 
 
 def test_the_greeting_and_closing_make_no_claim_about_orbitly_or_the_account():

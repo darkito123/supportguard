@@ -4,3 +4,4 @@ __pycache__/
 *.db
 .env
 kb_sources/
+models/
